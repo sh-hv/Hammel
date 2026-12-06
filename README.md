@@ -5,7 +5,7 @@
 2. **Actions → "Build IPA (unsigned)" → Run workflow** (or push a tag like `v3.1` to also get a GitHub Release).
 3. Download `Hammel.ipa` from the run's **Artifacts** (or from Releases) and install it with TrollStore or a signing tool.
 
-Runner: `macos-26` (Xcode 26). If the build fails, download the `build-log` artifact and send it to me.
+Runner: `macos-26` (Xcode 26).
 
 ## What is where
 | Path | What |

@@ -1,0 +1,419 @@
+import SwiftUI
+import AVKit
+
+// MARK: - Row for API results (Snapchat / Instagram / TikTok / Twitter / Pinterest)
+
+struct MediaListItemView: View {
+    let mediaItem: UniversalMediaItem
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onDownload: () -> Void
+    @State private var showPreview = false
+    @Environment(\.appColor) var appColor
+    @EnvironmentObject var localizer: Localizer
+
+    private var canPreview: Bool {
+        mediaItem.type == 0 || !(mediaItem.platform == "instagram" || mediaItem.platform == "tiktok")
+    }
+
+    private var subtitle: String {
+        var parts = [mediaItem.platform.localized(), mediaItem.mediaTypeString()]
+        if let d = mediaItem.createdAt {
+            let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short
+            parts.append(f.string(from: d))
+        }
+        return parts.joined(separator: " • ")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onSelect) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundColor(isSelected ? appColor : .secondary)
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            Button(action: { if canPreview { showPreview = true } }) {
+                ZStack {
+                    SafeAsyncImage(url: URL(string: mediaItem.thumbnailURL ?? ""), placeholder: Image(systemName: "photo"))
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 64, height: 64)
+                        .background(Color(.systemGray5))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    if mediaItem.type == 1 {
+                        Image(systemName: "play.circle.fill").font(.title3).foregroundColor(.white).shadow(radius: 2)
+                    }
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(mediaItem.displayTitle).font(.subheadline).lineLimit(2).foregroundColor(.primary)
+                Text(subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+
+            Button(action: onDownload) {
+                Image(systemName: "arrow.down.circle.fill").font(.system(size: 32)).foregroundColor(appColor)
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.vertical, 4)
+        .sheet(isPresented: $showPreview) {
+            if mediaItem.type == 0 {
+                FullScreenImageView(imageUrl: mediaItem.url)
+            } else if let u = URL(string: mediaItem.url) {
+                AdvancedVideoPlayer(url: u).ignoresSafeArea()
+            }
+        }
+    }
+}
+
+// MARK: - YouTube result (quality buttons)
+
+struct YouTubeResultView: View {
+    let result: YTResult
+    let onDownload: (YTFormat) -> Void
+    @Environment(\.appColor) var appColor
+    @EnvironmentObject var localizer: Localizer
+
+    /// One entry per height up to 1080p. A ready-made file (muxed) wins over video+audio at the same height.
+    private var qualities: [YTFormat] {
+        var byHeight: [Int: YTFormat] = [:]
+        for f in result.formats where f.kind != "audio" && f.height <= 1080 {
+            if let cur = byHeight[f.height] {
+                if cur.kind != "muxed" && f.kind == "muxed" { byHeight[f.height] = f }
+            } else { byHeight[f.height] = f }
+        }
+        return byHeight.values.sorted { $0.height > $1.height }
+    }
+    private var audio: YTFormat? { result.formats.first { $0.kind == "audio" } }
+
+    private func sizeText(_ f: YTFormat) -> String {
+        f.size > 0 ? ByteCountFormatter.string(fromByteCount: f.size, countStyle: .file) : "MP4"
+    }
+
+    private var durationText: String {
+        let d = result.duration
+        if d <= 0 { return "" }
+        let h = d / 3600, m = (d % 3600) / 60, s = d % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SafeAsyncImage(url: URL(string: result.thumb ?? ""), placeholder: Image(systemName: "play.rectangle"))
+                .aspectRatio(contentMode: .fill)
+                .frame(maxWidth: .infinity)
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .background(Color(.systemGray5))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+            Text(result.title).font(.headline).lineLimit(3)
+            HStack(spacing: 6) {
+                if !result.uploader.isEmpty { Text(result.uploader) }
+                if !result.uploader.isEmpty && !durationText.isEmpty { Text("•") }
+                if !durationText.isEmpty { Text(durationText) }
+            }
+            .font(.caption).foregroundColor(.secondary)
+
+            Text("quality_header".localized()).font(.subheadline).foregroundColor(.secondary)
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
+                ForEach(qualities) { f in
+                    Button(action: { onDownload(f) }) {
+                        VStack(spacing: 2) {
+                            Text(f.label).font(.headline)
+                            Text(sizeText(f)).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(appColor)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                if let a = audio {
+                    Button(action: { onDownload(a) }) {
+                        VStack(spacing: 2) {
+                            Text("audio_only".localized()).font(.headline)
+                            Text("M4A • " + (a.size > 0 ? ByteCountFormatter.string(fromByteCount: a.size, countStyle: .file) : "AAC")).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(.systemGray5))
+                        .foregroundColor(.primary)
+                        .cornerRadius(12)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+// MARK: - Search screen
+
+struct SearchView: View {
+    enum Platform: String, CaseIterable {
+        case snapchat, instagram, twitter, tiktok, pinterest, youtube
+    }
+
+    @State private var selectedPlatform: Platform = .snapchat
+    @State private var inputText = ""
+    @State private var showHistory = false
+    @State private var alertMsg = ""
+    @State private var showAlert = false
+    @State private var toast: String? = nil
+    @State private var ytResult: YTResult? = nil
+    @State private var ytSource = ""
+    @State private var ytLoading = false
+    @State private var selectedItemIDs = Set<String>()
+    @Environment(\.appColor) var appColor
+    @EnvironmentObject var localizer: Localizer
+    @StateObject private var api = UniversalAPIManager()
+    @StateObject private var history = SearchHistoryManager()
+    @FocusState private var isInputFocused: Bool
+
+    private var isBusy: Bool { api.isLoading || ytLoading }
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 20) {
+                    BannerCarousel()
+                        .padding(.bottom, 8)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("choose_platform".localized())
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(Platform.allCases, id: \.self) { p in
+                                    Button(action: { selectPlatform(p) }) {
+                                        Text(p.rawValue.localized())
+                                            .font(.footnote)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 8)
+                                            .background(selectedPlatform == p ? appColor : Color(.systemGray5))
+                                            .foregroundColor(selectedPlatform == p ? .white : .primary)
+                                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text((selectedPlatform == .snapchat ? "enter_username" : "enter_url").localized())
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        HStack {
+                            TextField((selectedPlatform == .snapchat ? "username_placeholder" : "link_placeholder").localized(), text: $inputText)
+                                .padding(12)
+                                .background(Color(.systemGray6))
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(appColor.opacity(0.5), lineWidth: 1))
+                                .autocapitalization(.none)
+                                .disableAutocorrection(true)
+                                .focused($isInputFocused)
+                                .onSubmit { performSearch() }
+
+                            Button(action: performSearch) {
+                                Image(systemName: "sparkle.magnifyingglass")
+                                    .font(.title2)
+                                    .foregroundColor(appColor)
+                                    .padding(8)
+                                    .background(Color(.systemGray6))
+                                    .clipShape(Circle())
+                            }
+                            .disabled(inputText.isEmpty || isBusy)
+                        }
+                    }
+                    .padding(.horizontal)
+
+                    if isBusy { ProgressView().padding() }
+
+                    if selectedPlatform == .youtube {
+                        if let r = ytResult {
+                            YouTubeResultView(result: r) { f in
+                                DownloadManager.shared.enqueueYouTube(result: r, format: f, source: ytSource)
+                                showToast("added_to_downloads")
+                            }
+                            .padding(.horizontal)
+                        }
+                    } else if !api.mediaItems.isEmpty {
+                        HStack {
+                            Text("\(api.mediaItems.count) \("items_available".localized())")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            if !selectedItemIDs.isEmpty {
+                                Text("\(selectedItemIDs.count) \("selected".localized())")
+                                    .font(.caption)
+                                    .foregroundColor(appColor)
+                                Button(action: downloadSelected) {
+                                    Text("download_selected".localized())      // text only, no icon
+                                        .font(.caption.bold())
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(appColor)
+                                        .cornerRadius(20)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                        .padding(.horizontal)
+
+                        LazyVStack(spacing: 8) {
+                            ForEach(api.mediaItems) { item in
+                                MediaListItemView(
+                                    mediaItem: item,
+                                    isSelected: selectedItemIDs.contains(item.id),
+                                    onSelect: { toggleSelection(for: item) },
+                                    onDownload: { download(item) }
+                                )
+                                Divider()
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+
+                    Spacer(minLength: 30)
+                }
+                .frame(maxWidth: 900)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 30)
+            }
+            .onTapGesture { isInputFocused = false }
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showHistory = true }) {
+                        Image(systemName: "sparkle").font(.title2).foregroundColor(appColor)
+                    }
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Text("app_name".localized()).font(.headline).foregroundColor(appColor)
+                }
+            }
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .sheet(isPresented: $showHistory) {
+                SearchHistoryView(manager: history) { query in
+                    inputText = query
+                    performSearch()
+                }
+            }
+            .alert(isPresented: $showAlert) {
+                Alert(title: Text("alert_title".localized()), message: Text(alertMsg),
+                      dismissButton: .default(Text("ok_button".localized())))
+            }
+            .onReceive(api.$errorMessage) { newValue in
+                if let err = newValue, !err.isEmpty {
+                    alertMsg = err
+                    showAlert = true
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let t = toast {
+                    Text(t)
+                        .font(.footnote.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Color.black.opacity(0.8))
+                        .clipShape(Capsule())
+                        .padding(.bottom, 24)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    // MARK: Actions
+
+    private func selectPlatform(_ p: Platform) {
+        selectedPlatform = p
+        inputText = ""
+        selectedItemIDs.removeAll()
+        ytResult = nil
+        api.reset()
+    }
+
+    private func showToast(_ key: String) {
+        withAnimation { toast = key.localized() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { toast = nil } }
+    }
+
+    private func performSearch() {
+        let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            alertMsg = "empty_input_error".localized()
+            showAlert = true
+            return
+        }
+        history.add(text)
+        selectedItemIDs.removeAll()
+        isInputFocused = false
+
+        if selectedPlatform == .youtube {
+            searchYouTube(text)
+            return
+        }
+        let platform: String
+        switch selectedPlatform {
+        case .snapchat: platform = "snapchat"
+        case .instagram: platform = "meta"
+        case .twitter: platform = "twitter"
+        case .tiktok: platform = "tiktok"
+        case .pinterest: platform = "pinterest"
+        case .youtube: platform = "youtube"
+        }
+        api.fetchMedia(from: text, platform: platform)
+    }
+
+    /// YouTube never goes through the remote API: the extractor runs on this device.
+    private func searchYouTube(_ link: String) {
+        ytLoading = true
+        ytResult = nil
+        ExtractorEngine.shared.extract(link) { result in
+            ytLoading = false
+            switch result {
+            case .success(let r):
+                ytSource = link
+                ytResult = r
+            case .failure(let e):
+                switch e {
+                case .engine: alertMsg = "engine_failed".localized()
+                case .unsupported: alertMsg = "yt_invalid".localized()
+                case .message(let m): alertMsg = "extract_failed".localized() + "\n" + m
+                }
+                showAlert = true
+            }
+        }
+    }
+
+    private func toggleSelection(for item: UniversalMediaItem) {
+        if selectedItemIDs.contains(item.id) { selectedItemIDs.remove(item.id) } else { selectedItemIDs.insert(item.id) }
+    }
+
+    private func download(_ item: UniversalMediaItem) {
+        DownloadManager.shared.enqueue(item: item)
+        showToast("added_to_downloads")
+    }
+
+    private func downloadSelected() {
+        let chosen = api.mediaItems.filter { selectedItemIDs.contains($0.id) }
+        for item in chosen { DownloadManager.shared.enqueue(item: item) }
+        selectedItemIDs.removeAll()
+        if !chosen.isEmpty { showToast("added_to_downloads") }
+    }
+}

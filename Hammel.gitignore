@@ -1,0 +1,7 @@
+build/
+Hammel.xcodeproj/
+Payload/
+*.ipa
+build.log
+Resources/EncBanners/
+.DS_Store

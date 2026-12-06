@@ -1,0 +1,52 @@
+name: Build IPA (unsigned)
+
+on:
+  workflow_dispatch:        # manual: Actions tab > Build IPA > Run workflow
+  push:
+    tags: ["v*"]            # tag v3.1 -> build + GitHub Release
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Encrypt banners and generate key
+        env:
+          BANNER_KEY: ${{ secrets.BANNER_KEY }}
+        run: swift scripts/banners.swift Banners Resources/EncBanners Sources/Generated/BannerKey.swift
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build and package IPA (unsigned)
+        run: bash scripts/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hammel-ipa
+          path: Hammel.ipa
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" Hammel.ipa --title "Hammel ${GITHUB_REF_NAME}" --generate-notes

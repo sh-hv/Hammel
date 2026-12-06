@@ -1,0 +1,32 @@
+name: Hammel
+options:
+  bundleIdPrefix: app.hammel
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "3.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Hammel:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Sources
+      - path: Resources
+        excludes:
+          - "Info.plist"
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: Hammel
+        PRODUCT_BUNDLE_IDENTIFIER: app.hammel.com
+        INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        DEVELOPMENT_LANGUAGE: en
+        SWIFT_EMIT_LOC_STRINGS: NO

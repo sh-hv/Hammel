@@ -8,7 +8,8 @@ struct SettingsView: View {
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
     @ObservedObject private var engine = ExtractorEngine.shared
-    @State private var showImporter = false
+    @State private var importStatus = ""
+    @State private var importOK = false
     @State private var showAlert = false
     @State private var alertTitle = ""
     @State private var alertMessage = ""
@@ -69,8 +70,18 @@ struct SettingsView: View {
                         Spacer()
                         Text("v\(engine.info.version) • \(engineSizeText)").foregroundColor(.secondary)
                     }
-                    Button("engine_import".localized()) { showImporter = true }
-                        .foregroundColor(appColor)
+                    Button("engine_import".localized()) {
+                        FilePicker.shared.present { url in
+                            guard let url = url else { return }
+                            handleImport(.success([url]))
+                        }
+                    }
+                    .foregroundColor(appColor)
+                    if !importStatus.isEmpty {
+                        Text(importStatus)
+                            .font(.footnote)
+                            .foregroundColor(importOK ? .green : .red)
+                    }
                     if engine.info.imported {
                         Button("engine_reset".localized(), role: .destructive) {
                             engine.resetToBuiltIn()
@@ -112,9 +123,6 @@ struct SettingsView: View {
             }
             .navigationTitle("settings_tab".localized())
             .listStyle(InsetGroupedListStyle())
-            .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [.javaScript, .plainText, .text, .data],
-                          allowsMultipleSelection: false) { result in handleImport(result) }
             .alert(isPresented: $showAlert) {
                 Alert(title: Text(alertTitle.localized()), message: Text(alertMessage),
                       dismissButton: .default(Text("ok_button".localized())))
@@ -130,21 +138,59 @@ struct SettingsView: View {
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {
+        func bad(_ detail: String) {
+            importOK = false
+            importStatus = "engine_import_bad".localized() + ": " + detail
+            show("engine_import_bad", detail)
+        }
         switch result {
         case .failure(let e):
-            show("engine_import_bad", e.localizedDescription)
+            bad(e.localizedDescription)
         case .success(let urls):
             guard let u = urls.first else { return }
             engine.importFile(at: u) { r in
                 switch r {
-                case .success(let v): show("alert_title", "engine_import_ok".localized() + " (v\(v))")
+                case .success(let v):
+                    importOK = true
+                    importStatus = "engine_import_ok".localized() + " • \(u.lastPathComponent) • v\(v)"
+                    show("alert_title", importStatus)
                 case .failure(let e):
-                    switch e {
-                    case .message(let m): show("engine_import_bad", m)
-                    default: show("engine_import_bad", "engine_failed".localized())
-                    }
+                    if case .message(let m) = e { bad(m) } else { bad("engine_failed".localized()) }
                 }
             }
         }
+    }
+}
+
+
+/// Presents the system file picker straight from UIKit (more reliable than SwiftUI's fileImporter/sheet when the
+/// screen also has alerts or sheets). Accepts ANY file and works on a copy inside the app.
+final class FilePicker: NSObject, UIDocumentPickerDelegate {
+    static let shared = FilePicker()
+    private var onPick: ((URL?) -> Void)?
+
+    func present(onPick: @escaping (URL?) -> Void) {
+        guard let top = FilePicker.topViewController() else { onPick(nil); return }
+        self.onPick = onPick
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = self
+        top.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        let cb = onPick
+        onPick = nil
+        cb?(urls.first)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick = nil }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene?.windows.first?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
     }
 }

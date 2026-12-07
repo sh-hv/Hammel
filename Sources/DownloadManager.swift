@@ -49,21 +49,20 @@ struct DLError: Error { let text: String; init(_ t: String) { text = t } }
 
 // MARK: - Manager
 
-/// Background downloads. iOS keeps downloading (screen locked / app in background) because the work is done by a
-/// background URLSession; when everything is in, the pieces are joined, audio+video are merged, and the file is
-/// placed in Documents/Downloads (visible in the Files app) and optionally in Photos.
+/// Downloads like Flow does: a normal URLSession (the app writes the files itself, so it also works when the app is
+/// installed outside the App Store, where the system background downloader fails with "cannot create file").
+/// The app keeps running in the background with a silent audio loop (UIBackgroundModes: audio) + a background task.
+/// When everything is in, the pieces are joined, audio+video are merged, and the file is placed in
+/// Documents/Downloads (visible in the Files app) and optionally in Photos.
 final class DownloadManager: NSObject, ObservableObject {
     static let shared = DownloadManager()
-    private static let sessionID = "app.hammel.com.downloads"
 
     @Published private(set) var records: [DownloadRecord] = []
     /// 0...1, or -1 while the total size is unknown.
     @Published private(set) var progress: [String: Double] = [:]
 
-    var backgroundCompletion: (() -> Void)?
-    private var eventsFinished = false
-
     private var session: URLSession!
+    private var bgTask = UIBackgroundTaskIdentifier.invalid
     private var live: [String: Int64] = [:]
     private var expected: [String: Int64] = [:]
     private var finishedBytes: [String: Int64] = [:]
@@ -82,13 +81,11 @@ final class DownloadManager: NSObject, ObservableObject {
         super.init()
         AppPaths.prepare()
         loadRecords()
-        let cfg = URLSessionConfiguration.background(withIdentifier: DownloadManager.sessionID)
-        cfg.sessionSendsLaunchEvents = true
-        cfg.isDiscretionary = false
+        let cfg = URLSessionConfiguration.default
         cfg.httpMaximumConnectionsPerHost = 6
-        cfg.timeoutIntervalForRequest = 60
+        cfg.timeoutIntervalForRequest = 30
         cfg.timeoutIntervalForResource = 60 * 60 * 24
-        cfg.waitsForConnectivity = true
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         let q = OperationQueue(); q.maxConcurrentOperationCount = 1
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: q)
         DispatchQueue.main.async { self.reconcile() }
@@ -120,6 +117,7 @@ final class DownloadManager: NSObject, ObservableObject {
 
     private func saveRecords() {
         if let data = try? JSONEncoder().encode(records) { try? data.write(to: recordsFile, options: .atomic) }
+        refreshKeepAlive()
     }
 
     private func update(_ id: String, _ change: (inout DownloadRecord) -> Void) {
@@ -261,6 +259,25 @@ final class DownloadManager: NSObject, ObservableObject {
             }
             if allDone { assemble(r.id) }
         }
+        refreshKeepAlive()
+    }
+
+    /// Keeps the app alive in the background while anything is downloading or being merged (same idea as Flow).
+    private func refreshKeepAlive() {
+        let need = records.contains { $0.state == .downloading || $0.state == .merging }
+        if need {
+            KeepAlive.shared.start()
+            if bgTask == .invalid {
+                bgTask = UIApplication.shared.beginBackgroundTask(withName: "hammel.downloads") { [weak self] in self?.endBgTask() }
+            }
+        } else {
+            KeepAlive.shared.stop()
+            endBgTask()
+        }
+    }
+
+    private func endBgTask() {
+        if bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask); bgTask = .invalid }
     }
 
     // MARK: User actions
@@ -415,7 +432,6 @@ final class DownloadManager: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 self.finishAssemble(id, result)
                 self.assembling.remove(id)
-                self.maybeCallBackgroundCompletion()
                 if bg != .invalid { UIApplication.shared.endBackgroundTask(bg) }
             }
         }
@@ -557,12 +573,6 @@ final class DownloadManager: NSObject, ObservableObject {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
     }
 
-    fileprivate func maybeCallBackgroundCompletion() {
-        guard eventsFinished, assembling.isEmpty, let c = backgroundCompletion else { return }
-        backgroundCompletion = nil
-        eventsFinished = false
-        c()
-    }
 }
 
 // MARK: - URLSession delegate (background thread)
@@ -608,12 +618,5 @@ extension DownloadManager: URLSessionDownloadDelegate {
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
         DispatchQueue.main.async { self.taskFailed(p.id, p.s, p.c, attempt: p.attempt, reason: error.localizedDescription, status: 0) }
-    }
-
-    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        DispatchQueue.main.async {
-            self.eventsFinished = true
-            self.maybeCallBackgroundCompletion()
-        }
     }
 }

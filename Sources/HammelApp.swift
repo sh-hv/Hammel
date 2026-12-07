@@ -8,11 +8,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ = DownloadManager.shared      // re-attaches to downloads that kept running in the background
         return true
     }
-
-    /// iOS relaunches the app in the background when background downloads finish.
-    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
-        DownloadManager.shared.backgroundCompletion = completionHandler
-    }
 }
 
 // MARK: - App color
@@ -92,7 +87,7 @@ struct ContentView: View {
                 .badge(downloads.activeCount)
                 .tag(1)
             SettingsView()
-                .tabItem { Text("settings_tab".localized()) }      // text only: no gear icon
+                .tabItem { Label("settings_tab".localized(), systemImage: "slider.horizontal.3") }
                 .tag(2)
         }
         .accentColor(appColor)

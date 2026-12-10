@@ -11,7 +11,7 @@ Runner: `macos-26` (Xcode 26).
 | Path | What |
 |---|---|
 | `Sources/` | all Swift code |
-| `Resources/extractors.js` | built-in extractor (YouTube etc.), runs on the device |
+| `Resources/extractors.js` | built-in extractor (YouTube, TikTok, Pinterest), runs on the device |
 | `Resources/Info.plist` | app settings (Files folder, photo permissions, ...) |
 | `Icon/hamel.icon` | your Icon Composer icon (Liquid Glass) |
 | `Resources/Assets.xcassets/AppIcon.appiconset` | PNG version of the icon, used automatically if the Icon Composer build fails |
@@ -20,11 +20,11 @@ Runner: `macos-26` (Xcode 26).
 | `project.yml` | XcodeGen project definition (the `.xcodeproj` is generated in CI) |
 
 ## Features
-* **YouTube** through the on-device extractor: 144p to 1080p + audio only (M4A). Separate video/audio streams are merged automatically.
+* **YouTube, TikTok and Pinterest** through the on-device extractor (quality list per video; YouTube also has audio only). Separate video/audio streams are merged automatically. Snapchat, Instagram and Twitter use the remote API.
 * **Background downloads** (background URLSession, chunked). Force-quitting the app stops them (iOS rule); reopening resumes what is missing.
 * **Downloads tab** (follows the app language): "Downloading" and "Completed".
 * Files are saved to **Files → On My iPhone → Hammel → Downloads** (`example.mp4`, `example.m4a`), and optionally copied to Photos (Settings toggle).
-* **Settings → YouTube Engine → Import extractor file**: pick your own `extractors.js` from Files. It is validated before use; "Restore default" returns to the built-in one.
+* **Settings → Extractor Engine → Import extractor file**: pick your own `extractors.js` from Files. It is validated before use; "Restore default" returns to the built-in one.
 * App language: Arabic device = Arabic, anything else = English; manual choice in Settings wins.
 * Offline encrypted banners, iPad-aware layout.
 * Removed: Favorites tab, app-icon switcher, settings gear icon.

@@ -21,6 +21,13 @@
 		<string>tg</string><string>telegram</string><string>https</string><string>http</string>
 		<string>instagram</string><string>snapchat</string><string>tiktok</string><string>twitter</string><string>pinterest</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>app.hammel.com</string>
+			<key>CFBundleURLSchemes</key><array><string>hammel</string></array>
+		</dict>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Hammel saves the videos and photos you download to your library.</string>

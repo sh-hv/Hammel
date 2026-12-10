@@ -187,6 +187,7 @@ struct SearchView: View {
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
     @StateObject private var api = UniversalAPIManager()
+    @ObservedObject private var incoming = IncomingLink.shared
     @StateObject private var history = SearchHistoryManager()
     @FocusState private var isInputFocused: Bool
 
@@ -326,6 +327,10 @@ struct SearchView: View {
                 Alert(title: Text("alert_title".localized()), message: Text(alertMsg),
                       dismissButton: .default(Text("ok_button".localized())))
             }
+            .onReceive(incoming.$pending) { link in
+                guard let link = link else { return }
+                DispatchQueue.main.async { incoming.pending = nil; handleIncoming(link) }
+            }
             .onReceive(api.$errorMessage) { newValue in
                 if let err = newValue, !err.isEmpty {
                     alertMsg = err
@@ -363,8 +368,28 @@ struct SearchView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { toast = nil } }
     }
 
+    /// A link shared from another app (or copied): pick the matching platform tab and start.
+    private func handleIncoming(_ link: String) {
+        let l = link.lowercased()
+        let target: Platform
+        if l.contains("youtu") { target = .youtube }
+        else if l.contains("tiktok") { target = .tiktok }
+        else if l.contains("pinterest") || l.contains("pin.it") { target = .pinterest }
+        else if l.contains("instagram.com") { target = .instagram }
+        else if l.contains("twitter.com") || l.contains("x.com") { target = .twitter }
+        else { return }
+        selectPlatform(target)
+        inputText = link
+        performSearch()
+    }
+
     private func performSearch() {
-        let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // the box may hold a whole shared message: keep only the first link (Snapchat takes a user name, so it is left alone)
+        if selectedPlatform != .snapchat, let link = IncomingLink.firstURL(in: text) {
+            text = link
+            inputText = link
+        }
         guard !text.isEmpty else {
             alertMsg = "empty_input_error".localized()
             showAlert = true

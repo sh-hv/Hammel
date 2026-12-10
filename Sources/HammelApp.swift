@@ -43,6 +43,7 @@ struct HammelApp: App {
     @AppStorage("appColor") private var appColor = AppColor.original.rawValue
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
     @StateObject private var localizer = Localizer.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -56,6 +57,11 @@ struct HammelApp: App {
             .preferredColorScheme(colorScheme)
             .environment(\.appColor, AppColor(rawValue: appColor)?.color ?? .orange)
             .environmentObject(localizer)
+            .onOpenURL { url in IncomingLink.shared.handle(url: url) }
+            .onAppear { IncomingLink.shared.checkClipboard() }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { IncomingLink.shared.checkClipboard() }
+            }
         }
     }
 
@@ -91,5 +97,8 @@ struct ContentView: View {
                 .tag(2)
         }
         .accentColor(appColor)
+        .onReceive(IncomingLink.shared.$pending) { link in
+            if link != nil { tab = 0 }   // a shared / copied link always lands in the search tab
+        }
     }
 }

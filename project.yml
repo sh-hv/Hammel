@@ -14,6 +14,8 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "15.0"
+    dependencies:
+      - target: HammelShare
     sources:
       - path: Sources
       - path: Resources
@@ -30,3 +32,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         DEVELOPMENT_LANGUAGE: en
         SWIFT_EMIT_LOC_STRINGS: NO
+  HammelShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ShareExtension
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_NAME: HammelShare
+        PRODUCT_BUNDLE_IDENTIFIER: app.hammel.com.share
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES

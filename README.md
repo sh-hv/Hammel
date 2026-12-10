@@ -1,4 +1,4 @@
-# Hammel (حمّل) — iOS downloader, built with GitHub Actions (unsigned IPA)
+# Hammel — iOS downloader
 
 ## Build
 1. Push this folder to a GitHub repository (public is fine).

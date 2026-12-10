@@ -44,10 +44,26 @@ struct EngineInfo {
 // MARK: - Engine
 
 /// Runs the extractors.js file (built in, or imported by the user from Settings) inside JavaScriptCore.
-/// The script gets one native function, http(), and exposes flowExtract(url) -> Promise<{title, formats...}>.
+/// The script gets one native function, http(), and exposes hammelExtract(url) -> Promise<{title, formats...}>.
+/// Files imported earlier that still use the old names (flowExtract, FLOW_VERSION, ...) keep working.
 final class ExtractorEngine: ObservableObject {
     static let shared = ExtractorEngine()
     private static let nativeLevel = 1
+    private static let extractNames = ["hammelExtract", "flowExtract"]
+    private static let selfTestNames = ["hammelSelfTest", "flowSelfTest"]
+    private static let versionNames = ["HAMMEL_VERSION", "FLOW_VERSION"]
+    private static let minNativeNames = ["HAMMEL_MIN_NATIVE", "FLOW_MIN_NATIVE"]
+
+    /// First global the script defines under any of these names (new name first, old name as fallback).
+    private static func global(_ c: JSContext, _ names: [String]) -> JSValue? {
+        for n in names {
+            if let v = c.objectForKeyedSubscript(n), !v.isUndefined, !v.isNull { return v }
+        }
+        return nil
+    }
+    private static func version(_ c: JSContext) -> Int {
+        Int(global(c, versionNames)?.toInt32() ?? 0)
+    }
 
     @Published private(set) var info = EngineInfo()
     private var ctx: JSContext?
@@ -73,7 +89,7 @@ final class ExtractorEngine: ObservableObject {
                 i.size = (m["size"] as? NSNumber)?.int64Value ?? 0
                 i.date = m["date"] as? Date
             }
-            i.version = Int(c.objectForKeyedSubscript("FLOW_VERSION")?.toInt32() ?? 0)
+            i.version = ExtractorEngine.version(c)
             info = i
             return
         }
@@ -83,7 +99,7 @@ final class ExtractorEngine: ObservableObject {
             var i = EngineInfo()
             i.fileName = "extractors.js"
             i.size = Int64(s.utf8.count)
-            i.version = Int(c.objectForKeyedSubscript("FLOW_VERSION")?.toInt32() ?? 0)
+            i.version = ExtractorEngine.version(c)
             info = i
             return
         }
@@ -106,11 +122,11 @@ final class ExtractorEngine: ObservableObject {
         c.evaluateScript(src)
         if let e = jsError { return (nil, "script error: \(e)") }
 
-        guard let fe = c.objectForKeyedSubscript("flowExtract"), fe.isObject else { return (nil, "flowExtract() not found") }
-        if let st = c.objectForKeyedSubscript("flowSelfTest"), st.isObject {
+        guard let fe = ExtractorEngine.global(c, ExtractorEngine.extractNames), fe.isObject else { return (nil, "hammelExtract() not found") }
+        if let st = ExtractorEngine.global(c, ExtractorEngine.selfTestNames), st.isObject {
             if let r = st.call(withArguments: []), !r.toBool() { return (nil, "self-test failed") }
         }
-        if let need = c.objectForKeyedSubscript("FLOW_MIN_NATIVE"), need.isNumber, Int(need.toInt32()) > ExtractorEngine.nativeLevel {
+        if let need = ExtractorEngine.global(c, ExtractorEngine.minNativeNames), need.isNumber, Int(need.toInt32()) > ExtractorEngine.nativeLevel {
             return (nil, "file needs a newer app version")
         }
         return (c, nil)
@@ -131,7 +147,7 @@ final class ExtractorEngine: ObservableObject {
         UserDefaults.standard.set(["name": url.lastPathComponent, "size": data.count, "date": Date()], forKey: metaKey)
         ctx = c
         reload()
-        completion(.success(Int(c.objectForKeyedSubscript("FLOW_VERSION")?.toInt32() ?? 0)))
+        completion(.success(ExtractorEngine.version(c)))
     }
 
     func resetToBuiltIn() {
@@ -164,9 +180,9 @@ final class ExtractorEngine: ObservableObject {
 
     // MARK: Extract
 
-    /// Runs flowExtract(url). Must be called from the main thread; completion is called on the main thread, once.
+    /// Runs hammelExtract(url). Must be called from the main thread; completion is called on the main thread, once.
     func extract(_ url: String, completion: @escaping (Result<YTResult, ExtractError>) -> Void) {
-        guard let ctx = ctx, let fn = ctx.objectForKeyedSubscript("flowExtract"), fn.isObject else {
+        guard let ctx = ctx, let fn = ExtractorEngine.global(ctx, ExtractorEngine.extractNames), fn.isObject else {
             completion(.failure(.engine)); return
         }
         var finished = false

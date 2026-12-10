@@ -1,7 +1,7 @@
 import Foundation
 
-/// Talks to the remote API for Snapchat / Instagram / TikTok / Twitter / Pinterest.
-/// (YouTube does not use this: it runs through the on-device extractor, see Extractor.swift.)
+/// Talks to the remote API for Snapchat / Instagram / Twitter.
+/// (YouTube, TikTok and Pinterest do not use this: they run through the on-device extractor, see Extractor.swift.)
 final class UniversalAPIManager: ObservableObject {
     @Published var isLoading = false
     @Published var mediaItems: [UniversalMediaItem] = []
@@ -97,27 +97,6 @@ final class UniversalAPIManager: ObservableObject {
                 for media in mediaArray {
                     if let videoUrl = media["url"] as? String {
                         items.append(UniversalMediaItem(id: videoUrl, url: videoUrl, type: 1, platform: "instagram", thumbnailURL: media["thumbnail"] as? String, username: nil, title: firstString(media, titleKeys) ?? common, createdAt: nil))
-                    }
-                }
-            }
-            else if platform == "tiktok", let dataObj = json["data"] as? [String: Any] {
-                var downloadUrl: String? = nil
-                if let u = dataObj["url"] as? String { downloadUrl = u }
-                else if let u = dataObj["download"] as? String { downloadUrl = u }
-                else if let u = dataObj["video"] as? String { downloadUrl = u }
-                else if let ds = dataObj["downloads"] as? [[String: Any]], let first = ds.first, let u = first["url"] as? String { downloadUrl = u }
-                if let u = downloadUrl {
-                    items.append(UniversalMediaItem(id: u, url: u, type: 1, platform: "tiktok", thumbnailURL: dataObj["thumbnail"] as? String, username: nil, title: firstString(dataObj, titleKeys), createdAt: nil))
-                }
-            }
-            else if platform == "pinterest", let dataObj = json["data"] as? [String: Any] {
-                let thumbnail = dataObj["thumbnail"] as? String
-                let t = firstString(dataObj, titleKeys)
-                if let downloads = dataObj["downloads"] as? [[String: Any]] {
-                    for d in downloads {
-                        if let u = d["url"] as? String, let format = d["format"] as? String {
-                            items.append(UniversalMediaItem(id: u, url: u, type: format == "MP4" ? 1 : 0, platform: platform, thumbnailURL: thumbnail, username: nil, title: t, createdAt: nil))
-                        }
                     }
                 }
             }

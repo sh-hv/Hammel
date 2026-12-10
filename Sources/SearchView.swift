@@ -1,7 +1,7 @@
 import SwiftUI
 import AVKit
 
-// MARK: - Row for API results (Snapchat / Instagram / TikTok / Twitter / Pinterest)
+// MARK: - Row for API results (Snapchat / Instagram / Twitter)
 
 struct MediaListItemView: View {
     let mediaItem: UniversalMediaItem
@@ -70,23 +70,29 @@ struct MediaListItemView: View {
     }
 }
 
-// MARK: - YouTube result (quality buttons)
+// MARK: - Extractor result (quality buttons: YouTube / TikTok / Pinterest)
 
-struct YouTubeResultView: View {
+struct ExtractorResultView: View {
     let result: YTResult
     let onDownload: (YTFormat) -> Void
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
 
     /// One entry per height up to 1080p. A ready-made file (muxed) wins over video+audio at the same height.
+    /// Formats with no known height (for example TikTok "Standard" / "Original") are each kept as their own entry.
     private var qualities: [YTFormat] {
-        var byHeight: [Int: YTFormat] = [:]
+        var byKey: [String: YTFormat] = [:]
+        var order: [String] = []
         for f in result.formats where f.kind != "audio" && f.height <= 1080 {
-            if let cur = byHeight[f.height] {
-                if cur.kind != "muxed" && f.kind == "muxed" { byHeight[f.height] = f }
-            } else { byHeight[f.height] = f }
+            let key = f.height > 0 ? "h\(f.height)" : "i\(f.id)"
+            if let cur = byKey[key] {
+                if cur.kind != "muxed" && f.kind == "muxed" { byKey[key] = f }
+            } else { byKey[key] = f; order.append(key) }
         }
-        return byHeight.values.sorted { $0.height > $1.height }
+        let list = order.compactMap { byKey[$0] }
+        return list.enumerated().sorted { a, b in
+            a.element.height != b.element.height ? a.element.height > b.element.height : a.offset < b.offset
+        }.map { $0.element }
     }
     private var audio: YTFormat? { result.formats.first { $0.kind == "audio" } }
 
@@ -162,6 +168,9 @@ struct YouTubeResultView: View {
 struct SearchView: View {
     enum Platform: String, CaseIterable {
         case snapchat, instagram, twitter, tiktok, pinterest, youtube
+
+        /// These go through the on-device extractor (extractors.js); the others use the remote API.
+        var usesExtractor: Bool { self == .youtube || self == .tiktok || self == .pinterest }
     }
 
     @State private var selectedPlatform: Platform = .snapchat
@@ -170,9 +179,10 @@ struct SearchView: View {
     @State private var alertMsg = ""
     @State private var showAlert = false
     @State private var toast: String? = nil
-    @State private var ytResult: YTResult? = nil
-    @State private var ytSource = ""
-    @State private var ytLoading = false
+    @State private var exResult: YTResult? = nil
+    @State private var exSource = ""
+    @State private var exPlatform = "youtube"
+    @State private var exLoading = false
     @State private var selectedItemIDs = Set<String>()
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
@@ -180,7 +190,7 @@ struct SearchView: View {
     @StateObject private var history = SearchHistoryManager()
     @FocusState private var isInputFocused: Bool
 
-    private var isBusy: Bool { api.isLoading || ytLoading }
+    private var isBusy: Bool { api.isLoading || exLoading }
 
     var body: some View {
         NavigationView {
@@ -242,10 +252,10 @@ struct SearchView: View {
 
                     if isBusy { ProgressView().padding() }
 
-                    if selectedPlatform == .youtube {
-                        if let r = ytResult {
-                            YouTubeResultView(result: r) { f in
-                                DownloadManager.shared.enqueueYouTube(result: r, format: f, source: ytSource)
+                    if selectedPlatform.usesExtractor {
+                        if let r = exResult {
+                            ExtractorResultView(result: r) { f in
+                                DownloadManager.shared.enqueueExtracted(result: r, format: f, source: exSource, platform: exPlatform)
                                 showToast("added_to_downloads")
                             }
                             .padding(.horizontal)
@@ -344,7 +354,7 @@ struct SearchView: View {
         selectedPlatform = p
         inputText = ""
         selectedItemIDs.removeAll()
-        ytResult = nil
+        exResult = nil
         api.reset()
     }
 
@@ -364,8 +374,8 @@ struct SearchView: View {
         selectedItemIDs.removeAll()
         isInputFocused = false
 
-        if selectedPlatform == .youtube {
-            searchYouTube(text)
+        if selectedPlatform.usesExtractor {
+            searchExtractor(text)
             return
         }
         let platform: String
@@ -373,23 +383,31 @@ struct SearchView: View {
         case .snapchat: platform = "snapchat"
         case .instagram: platform = "meta"
         case .twitter: platform = "twitter"
-        case .tiktok: platform = "tiktok"
-        case .pinterest: platform = "pinterest"
-        case .youtube: platform = "youtube"
+        case .tiktok, .pinterest, .youtube: return   // handled above by the extractor
         }
         api.fetchMedia(from: text, platform: platform)
     }
 
-    /// YouTube never goes through the remote API: the extractor runs on this device.
-    private func searchYouTube(_ link: String) {
-        ytLoading = true
-        ytResult = nil
+    /// Platform name stored with the download, taken from the link itself (so a YouTube link pasted under another tab is still labelled YouTube).
+    private func detectPlatform(_ link: String) -> String {
+        let l = link.lowercased()
+        if l.contains("youtu") { return "youtube" }
+        if l.contains("tiktok") { return "tiktok" }
+        if l.contains("pinterest") || l.contains("pin.it") { return "pinterest" }
+        return selectedPlatform.rawValue
+    }
+
+    /// YouTube, TikTok and Pinterest never go through the remote API: the extractor runs on this device.
+    private func searchExtractor(_ link: String) {
+        exLoading = true
+        exResult = nil
         ExtractorEngine.shared.extract(link) { result in
-            ytLoading = false
+            exLoading = false
             switch result {
             case .success(let r):
-                ytSource = link
-                ytResult = r
+                exSource = link
+                exPlatform = detectPlatform(link)
+                exResult = r
             case .failure(let e):
                 switch e {
                 case .engine: alertMsg = "engine_failed".localized()

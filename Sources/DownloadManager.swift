@@ -38,7 +38,7 @@ struct DownloadRecord: Identifiable, Codable, Equatable {
     var error: String?
     var created: Date
     var saveToPhotos: Bool
-    var source: String?         // page URL, only for YouTube (used to refresh expired links)
+    var source: String?         // page URL, only for extractor downloads (used to refresh expired links)
     var height: Int
     var fileName: String?
 
@@ -49,7 +49,7 @@ struct DLError: Error { let text: String; init(_ t: String) { text = t } }
 
 // MARK: - Manager
 
-/// Downloads like Flow does: a normal URLSession (the app writes the files itself, so it also works when the app is
+/// Downloads with a normal URLSession (the app writes the files itself, so it also works when the app is
 /// installed outside the App Store, where the system background downloader fails with "cannot create file").
 /// The app keeps running in the background with a silent audio loop (UIBackgroundModes: audio) + a background task.
 /// When everything is in, the pieces are joined, audio+video are merged, and the file is placed in
@@ -140,8 +140,8 @@ final class DownloadManager: NSObject, ObservableObject {
                 streams: [spec], source: nil, height: 0)
     }
 
-    func enqueueYouTube(result: YTResult, format f: YTFormat, source: String) {
-        enqueue(title: result.title, kind: f.kind == "audio" ? "audio" : "video", platform: "youtube", thumb: result.thumb,
+    func enqueueExtracted(result: YTResult, format f: YTFormat, source: String, platform: String) {
+        enqueue(title: result.title, kind: f.kind == "audio" ? "audio" : "video", platform: platform, thumb: result.thumb,
                 streams: DownloadManager.streams(for: f), source: source, height: f.height)
     }
 
@@ -151,13 +151,13 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         switch f.kind {
         case "audio":
-            return [spec(f.url, f.headers, f.size, f.chunk, "m4a")]
+            return [spec(f.url, f.headers, f.size, f.chunk, f.ext.isEmpty ? "m4a" : f.ext)]
         case "video":
             var out = [spec(f.url, f.headers, max(0, f.size - f.audioSize), f.chunk, "mp4")]
             if let a = f.audioURL { out.append(spec(a, f.audioHeaders, f.audioSize, f.audioChunk, "m4a")) }
             return out
         default:
-            return [spec(f.url, f.headers, f.size, f.chunk, "mp4")]
+            return [spec(f.url, f.headers, f.size, f.chunk, f.ext.isEmpty ? "mp4" : f.ext)]
         }
     }
 
@@ -262,7 +262,7 @@ final class DownloadManager: NSObject, ObservableObject {
         refreshKeepAlive()
     }
 
-    /// Keeps the app alive in the background while anything is downloading or being merged (same idea as Flow).
+    /// Keeps the app alive in the background while anything is downloading or being merged.
     private func refreshKeepAlive() {
         let need = records.contains { $0.state == .downloading || $0.state == .merging }
         if need {
@@ -313,7 +313,7 @@ final class DownloadManager: NSObject, ObservableObject {
         update(id) { $0.state = .downloading; $0.error = nil }
         progress[id] = -1
         guard let src = rec.source else { reconcile(); return }
-        // YouTube links expire: ask the extractor for fresh ones.
+        // Extractor links expire: ask the extractor for fresh ones.
         ExtractorEngine.shared.extract(src) { [weak self] result in
             guard let self = self else { return }
             if case .success(let r) = result, let f = DownloadManager.match(r, kind: rec.kind, height: rec.height) {
@@ -455,7 +455,7 @@ final class DownloadManager: NSObject, ObservableObject {
             files.append(out)
         }
         // 2) final file name (reserved so two downloads never collide)
-        let ext = rec.kind == "image" ? rec.streams[0].ext : (rec.kind == "audio" ? "m4a" : "mp4")
+        let ext = (rec.kind == "image" || rec.kind == "audio") ? rec.streams[0].ext : "mp4"
         let dest: URL = DispatchQueue.main.sync { AppPaths.uniqueURL(base: rec.baseName, ext: ext) }
         do {
             if rec.isMergeJob {

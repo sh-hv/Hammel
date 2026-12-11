@@ -24,6 +24,12 @@ final class Localizer: ObservableObject {
 
     private static let table: [String: [String: String]] = [
         "app_name": ["ar": "حمّل", "en": "Hammel"],
+        "now_playing": ["ar": "يعمل الآن", "en": "Now Playing"],
+        "queue_title": ["ar": "قائمة التشغيل", "en": "Up Next"],
+        "sleep_timer": ["ar": "مؤقت النوم", "en": "Sleep timer"],
+        "sleep_off": ["ar": "إيقاف المؤقت", "en": "Turn off timer"],
+        "minutes_short": ["ar": "دقيقة", "en": "min"],
+        "stop_player": ["ar": "إيقاف المشغّل", "en": "Stop player"],
         "search_tab": ["ar": "بحث", "en": "Search"],
         "settings_tab": ["ar": "الإعدادات", "en": "Settings"],
         "enter_username": ["ar": "أدخل اسم المستخدم", "en": "Enter username"],

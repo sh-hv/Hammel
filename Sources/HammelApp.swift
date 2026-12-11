@@ -80,23 +80,32 @@ struct ContentView: View {
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
     @ObservedObject private var downloads = DownloadManager.shared
+    @ObservedObject private var player = PlayerManager.shared
     /// The selected tab lives here, so changing the language (which rebuilds the tab titles) never jumps to another tab.
     @State private var tab = 0
 
     var body: some View {
         TabView(selection: $tab) {
             SearchView()
+                .miniPlayerInset()
                 .tabItem { Label("search_tab".localized(), systemImage: "magnifyingglass") }
                 .tag(0)
             DownloadsView()
+                .miniPlayerInset()
                 .tabItem { Label("downloads_tab".localized(), systemImage: "arrow.down.circle") }
                 .badge(downloads.activeCount)
                 .tag(1)
             SettingsView()
+                .miniPlayerInset()
                 .tabItem { Label("settings_tab".localized(), systemImage: "slider.horizontal.3") }
                 .tag(2)
         }
         .accentColor(appColor)
+        .fullScreenCover(isPresented: $player.showFull) {
+            FullPlayerView()
+                .environment(\.appColor, appColor)
+                .environmentObject(localizer)
+        }
         .onReceive(IncomingLink.shared.$pending) { link in
             if link != nil { tab = 0 }   // a shared / copied link always lands in the search tab
         }

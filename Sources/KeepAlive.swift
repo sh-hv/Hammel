@@ -10,7 +10,9 @@ final class KeepAlive {
         guard player == nil else { return }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            if !PlayerManager.shared.isSessionBusy {      // do not change the session while the player is playing
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            }
             try session.setActive(true)
             let p = try AVAudioPlayer(data: KeepAlive.silentWAV())
             p.numberOfLoops = -1
@@ -27,7 +29,9 @@ final class KeepAlive {
         guard let p = player else { return }
         p.stop()
         player = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !PlayerManager.shared.isSessionBusy {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     /// 1 second, 8 kHz, 16-bit mono, all zeros.

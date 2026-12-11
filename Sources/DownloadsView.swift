@@ -41,18 +41,18 @@ struct DownloadsView: View {
                     }
                     ForEach(dm.finished) { r in
                         FinishedDownloadRow(record: r,
-                                            onOpen: { preview = r },
+                                            onOpen: { openRecord(r) },
                                             onShare: { if let u = dm.fileURL(r) { shareItem = ShareItem(url: u) } },
                                             onSavePhotos: {
                                                 dm.saveToPhotos(r) { ok in
                                                     flash(ok ? "saved_to_photos" : "permission_denied")
                                                 }
                                             },
-                                            onDelete: { dm.deleteFinished(r.id) })
+                                            onDelete: { remove(r.id) })
                     }
                     .onDelete { offsets in
                         let list = dm.finished
-                        for i in offsets { dm.deleteFinished(list[i].id) }
+                        for i in offsets { remove(list[i].id) }
                     }
                 }
             }
@@ -84,6 +84,31 @@ struct DownloadsView: View {
         } else {
             Text("file_missing".localized()).padding()
         }
+    }
+
+    /// Audio and video open in the app player (queue = every finished item of the same kind); images keep the picture viewer.
+    private func openRecord(_ r: DownloadRecord) {
+        guard r.kind != "image" else { preview = r; return }
+        var items: [PlayerItem] = []
+        var start = 0
+        for rec in dm.finished where rec.kind == r.kind {
+            guard let u = dm.fileURL(rec), FileManager.default.fileExists(atPath: u.path) else { continue }
+            if rec.id == r.id { start = items.count }
+            let tags = MediaTagger.guessTags(title: rec.title, uploader: rec.artist, platform: rec.platform)
+            let isAudio = rec.kind == "audio"
+            let who = isAudio ? tags.artist : (rec.artist ?? "")
+            items.append(PlayerItem(id: rec.id, url: u,
+                                    title: isAudio ? tags.title : rec.title,
+                                    subtitle: who.isEmpty ? rec.platform.localized() : who,
+                                    isVideo: rec.kind == "video", thumb: rec.thumb))
+        }
+        guard items.indices.contains(start), items[start].id == r.id else { preview = r; return }   // file missing
+        PlayerManager.shared.play(items: items, startAt: start)
+    }
+
+    private func remove(_ id: String) {
+        PlayerManager.shared.itemDeleted(id)
+        dm.deleteFinished(id)
     }
 
     private func flash(_ key: String) {

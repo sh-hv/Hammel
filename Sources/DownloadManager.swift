@@ -41,6 +41,8 @@ struct DownloadRecord: Identifiable, Codable, Equatable {
     var source: String?         // page URL, only for extractor downloads (used to refresh expired links)
     var height: Int
     var fileName: String?
+    var artist: String? = nil       // channel / author, written into audio tags
+    var duration: Double? = nil     // length announced by the site (seconds), used to cut a wrong tail
 
     var isMergeJob: Bool { kind == "video" && streams.count == 2 }
 }
@@ -142,7 +144,8 @@ final class DownloadManager: NSObject, ObservableObject {
 
     func enqueueExtracted(result: YTResult, format f: YTFormat, source: String, platform: String) {
         enqueue(title: result.title, kind: f.kind == "audio" ? "audio" : "video", platform: platform, thumb: result.thumb,
-                streams: DownloadManager.streams(for: f), source: source, height: f.height)
+                streams: DownloadManager.streams(for: f), source: source, height: f.height,
+                artist: result.uploader, duration: result.duration > 0 ? Double(result.duration) : nil)
     }
 
     static func streams(for f: YTFormat) -> [StreamSpec] {
@@ -162,17 +165,20 @@ final class DownloadManager: NSObject, ObservableObject {
     }
 
     @discardableResult
-    private func enqueue(title: String, kind: String, platform: String, thumb: String?, streams: [StreamSpec], source: String?, height: Int) -> String {
+    private func enqueue(title: String, kind: String, platform: String, thumb: String?, streams: [StreamSpec], source: String?, height: Int,
+                         artist: String? = nil, duration: Double? = nil) -> String {
         let id = UUID().uuidString
         var total: Int64 = 0
         var known = true
         for s in streams { if s.size > 0 { total += s.size } else { known = false } }
-        let rec = DownloadRecord(id: id, title: title,
+        var rec = DownloadRecord(id: id, title: title,
                                  baseName: AppPaths.sanitize(title, fallback: "Hammel"),
                                  kind: kind, platform: platform, thumb: thumb, streams: streams, state: .downloading,
                                  totalBytes: known ? total : 0, error: nil, created: Date(),
                                  saveToPhotos: DownloadManager.savePhotosEnabled && kind != "audio",
                                  source: source, height: height, fileName: nil)
+        rec.artist = artist
+        rec.duration = duration
         try? FileManager.default.createDirectory(at: partsDir(id), withIntermediateDirectories: true)
         records.insert(rec, at: 0)
         saveRecords()
@@ -455,11 +461,17 @@ final class DownloadManager: NSObject, ObservableObject {
             files.append(out)
         }
         // 2) final file name (reserved so two downloads never collide)
-        let ext = (rec.kind == "image" || rec.kind == "audio") ? rec.streams[0].ext : "mp4"
+        var ext = (rec.kind == "image" || rec.kind == "audio") ? rec.streams[0].ext : "mp4"
+        if rec.kind == "audio", let real = MediaTagger.sniffExtension(files[0]) { ext = real }   // the file decides, not the link
         let dest: URL = DispatchQueue.main.sync { AppPaths.uniqueURL(base: rec.baseName, ext: ext) }
         do {
             if rec.isMergeJob {
-                try merge(video: files[0], audio: files[1], out: dest)
+                try merge(video: files[0], audio: files[1], out: dest, expected: rec.duration)
+            } else if rec.kind == "audio" {
+                try finishAudio(rec, source: files[0], dest: dest, ext: ext)
+            } else if rec.kind == "video", MediaTagger.videoNeedsCut(files[0], expected: rec.duration) {
+                do { try MediaTagger.exportCutVideo(src: files[0], dest: dest, expected: rec.duration) }
+                catch { try? FileManager.default.removeItem(at: dest); try AppPaths.replace(files[0], with: dest) }
             } else if rec.kind == "video", !AVURLAsset(url: files[0]).isPlayable {
                 try export(AVURLAsset(url: files[0]), preset: AVAssetExportPresetHighestQuality, to: dest)
             } else {
@@ -499,13 +511,32 @@ final class DownloadManager: NSObject, ObservableObject {
         try AppPaths.replace(tmp, with: out)
     }
 
-    private func merge(video: URL, audio: URL, out: URL) throws {
+    /// Audio: real format from the file, wrong tail cut, tags + cover written in.
+    private func finishAudio(_ rec: DownloadRecord, source: URL, dest: URL, ext: String) throws {
+        let tags = MediaTagger.guessTags(title: rec.title, uploader: rec.artist, platform: rec.platform)
+        let cover = MediaTagger.squareJPEG(MediaTagger.fetch(rec.thumb))
+        switch ext {
+        case "m4a":
+            do { try MediaTagger.exportM4A(src: source, dest: dest, tags: tags, cover: cover, expected: rec.duration) }
+            catch { try? FileManager.default.removeItem(at: dest); try AppPaths.replace(source, with: dest) }
+        case "mp3":
+            try AppPaths.replace(source, with: dest)
+            MediaTagger.tagMP3(dest, tags: tags, cover: cover)
+        default:
+            try AppPaths.replace(source, with: dest)
+        }
+    }
+
+    private func merge(video: URL, audio: URL, out: URL, expected: Double?) throws {
         let v = AVURLAsset(url: video), a = AVURLAsset(url: audio)
         guard let vt = v.tracks(withMediaType: .video).first, let at = a.tracks(withMediaType: .audio).first else {
             throw DLError("merge: missing track")
         }
         let comp = AVMutableComposition()
-        let dur = CMTimeMinimum(v.duration, a.duration)
+        // real track lengths (the file header can be longer), and never past the length the site announced
+        var seconds = min(MediaTagger.realDuration(v, .video), MediaTagger.realDuration(a, .audio))
+        seconds = MediaTagger.cutPoint(real: seconds, expected: expected)
+        let dur = seconds > 0 ? CMTime(seconds: seconds, preferredTimescale: 600) : CMTimeMinimum(v.duration, a.duration)
         guard let cv = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               let ca = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw DLError("merge: cannot create tracks")

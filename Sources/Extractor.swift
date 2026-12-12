@@ -7,6 +7,7 @@ struct YTFormat: Identifiable, Equatable {
     let id: String
     let kind: String           // "muxed" | "video" | "audio"
     let label: String          // e.g. "1080p", "M4A"
+    let detail: String         // short description, e.g. "MP4 (H.264 + AAC)"
     let ext: String
     let height: Int
     let size: Int64            // total bytes (video + audio for kind == video)
@@ -19,12 +20,23 @@ struct YTFormat: Identifiable, Equatable {
     let audioChunk: Int64
 }
 
+/// One entry of a list result (Snapchat stories, TikTok photo posts): an image or a video with its own link.
+struct ExtractItem: Identifiable, Equatable {
+    let id: String
+    let type: Int              // 0 image, 1 video
+    let url: String
+    let thumb: String?
+    let title: String?
+    let date: Date?
+}
+
 struct YTResult {
     let title: String
     let uploader: String
     let duration: Int
     let thumb: String?
     let formats: [YTFormat]
+    var items: [ExtractItem] = []
 }
 
 enum ExtractError: Error {
@@ -48,7 +60,7 @@ struct EngineInfo {
 /// Files imported earlier that still use the old names (flowExtract, FLOW_VERSION, ...) keep working.
 final class ExtractorEngine: ObservableObject {
     static let shared = ExtractorEngine()
-    private static let nativeLevel = 1
+    private static let nativeLevel = 2
     private static let extractNames = ["hammelExtract", "flowExtract"]
     private static let selfTestNames = ["hammelSelfTest", "flowSelfTest"]
     private static let versionNames = ["HAMMEL_VERSION", "FLOW_VERSION"]
@@ -213,7 +225,7 @@ final class ExtractorEngine: ObservableObject {
     }
 
     private static func parse(_ d: [String: Any]) -> YTResult? {
-        guard let fl = d["formats"] as? [[String: Any]], !fl.isEmpty else { return nil }
+        let fl = (d["formats"] as? [[String: Any]]) ?? []
         func i64(_ v: Any?) -> Int64 {
             if let n = v as? NSNumber { return n.int64Value }
             if let s = v as? String, let n = Int64(s) { return n }
@@ -230,6 +242,7 @@ final class ExtractorEngine: ObservableObject {
                 id: (f["id"] as? String) ?? UUID().uuidString,
                 kind: kind,
                 label: (f["label"] as? String) ?? "",
+                detail: (f["detail"] as? String) ?? "",
                 ext: (f["ext"] as? String) ?? (kind == "audio" ? "m4a" : "mp4"),
                 height: Int(i64(f["height"])),
                 size: i64(f["size"]),
@@ -242,9 +255,20 @@ final class ExtractorEngine: ObservableObject {
                 audioChunk: i64(audio?["chunk"])
             ))
         }
-        if out.isEmpty { return nil }
+        var items: [ExtractItem] = []
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        for (n, it) in ((d["items"] as? [[String: Any]]) ?? []).enumerated() {
+            guard let url = it["url"] as? String, !url.isEmpty else { continue }
+            let t = (it["thumb"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let date = (it["date"] as? String).flatMap { iso.date(from: $0) }
+            items.append(ExtractItem(id: "\(n)_" + ((it["id"] as? String) ?? ""),
+                                     type: ((it["type"] as? String) == "video") ? 1 : 0,
+                                     url: url, thumb: t, title: it["title"] as? String, date: date))
+        }
+        if out.isEmpty && items.isEmpty { return nil }
         let thumb = d["thumb"] as? String
         return YTResult(title: (d["title"] as? String) ?? "", uploader: (d["uploader"] as? String) ?? "",
-                        duration: Int(i64(d["duration"])), thumb: thumb, formats: out)
+                        duration: Int(i64(d["duration"])), thumb: thumb, formats: out, items: items)
     }
 }

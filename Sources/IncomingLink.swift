@@ -10,8 +10,8 @@ final class IncomingLink: ObservableObject {
     private let lastKey = "clipboard_last_change"
     private init() {}
 
-    /// Hosts the app can handle (YouTube, TikTok, Pinterest, Instagram, X / Twitter).
-    private static let hosts = ["youtu", "tiktok.com", "pinterest.", "pin.it", "instagram.com", "twitter.com", "x.com"]
+    /// Hosts the app can handle (YouTube, TikTok, Pinterest, Snapchat, Instagram, X / Twitter).
+    private static let hosts = ["youtu", "tiktok.com", "pinterest.", "pin.it", "instagram.com", "twitter.com", "x.com", "snapchat.com"]
 
     /// First http(s) link inside a text, without trailing punctuation.
     static func firstURL(in text: String) -> String? {

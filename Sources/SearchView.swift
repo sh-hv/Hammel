@@ -163,14 +163,113 @@ struct ExtractorResultView: View {
     }
 }
 
+// MARK: - Extractor list result (Snapchat stories, TikTok photo posts)
+
+struct ExtractorItemsView: View {
+    let result: YTResult
+    let items: [UniversalMediaItem]
+    let selectedIDs: Set<String>
+    let onToggle: (UniversalMediaItem) -> Void
+    let onDownload: (UniversalMediaItem) -> Void
+    let onDownloadMany: ([UniversalMediaItem]) -> Void
+    let onDownloadAudio: (YTFormat) -> Void
+    @Environment(\.appColor) var appColor
+    @EnvironmentObject var localizer: Localizer
+
+    private var audio: YTFormat? { result.formats.first { $0.kind == "audio" } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                SafeAsyncImage(url: URL(string: result.thumb ?? ""), placeholder: Image(systemName: "person.crop.circle"))
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 52, height: 52)
+                    .background(Color(.systemGray5))
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(result.title).font(.headline).lineLimit(2)
+                    if !result.uploader.isEmpty { Text(result.uploader).font(.caption).foregroundColor(.secondary) }
+                }
+                Spacer(minLength: 0)
+            }
+
+            HStack {
+                Text("\(items.count) \("items_available".localized())").font(.caption).foregroundColor(.secondary)
+                Spacer()
+                if selectedIDs.isEmpty {
+                    Button { onDownloadMany(items) } label: {
+                        Text("download_all".localized())
+                            .font(.caption.bold()).foregroundColor(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(appColor).cornerRadius(20)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    Text("\(selectedIDs.count) \("selected".localized())").font(.caption).foregroundColor(appColor)
+                    Button { onDownloadMany(items.filter { selectedIDs.contains($0.id) }) } label: {
+                        Text("download_selected".localized())
+                            .font(.caption.bold()).foregroundColor(.white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(appColor).cornerRadius(20)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+
+            LazyVStack(spacing: 8) {
+                ForEach(items) { item in
+                    MediaListItemView(
+                        mediaItem: item,
+                        isSelected: selectedIDs.contains(item.id),
+                        onSelect: { onToggle(item) },
+                        onDownload: { onDownload(item) }
+                    )
+                    Divider()
+                }
+            }
+
+            if let a = audio {
+                Button { onDownloadAudio(a) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "music.note")
+                            .font(.title3).foregroundColor(.white)
+                            .frame(width: 44, height: 44).background(appColor)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("sound_label".localized()).font(.subheadline.weight(.semibold)).foregroundColor(.primary)
+                            Text(a.detail.isEmpty ? "M4A" : a.detail).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.down.circle.fill").font(.system(size: 32)).foregroundColor(appColor)
+                    }
+                    .padding(10)
+                    .background(Color(.systemGray6))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+}
+
 // MARK: - Search screen
 
 struct SearchView: View {
     enum Platform: String, CaseIterable {
         case snapchat, instagram, twitter, tiktok, pinterest, youtube
 
-        /// These go through the on-device extractor (extractors.js); the others use the remote API.
-        var usesExtractor: Bool { self == .youtube || self == .tiktok || self == .pinterest }
+        /// Every platform runs through the on-device extractor (extractors.js).
+        /// Instagram and X keep the remote API only as a fallback when the extractor fails.
+        var apiFallback: String? {
+            switch self {
+            case .instagram: return "meta"
+            case .twitter: return "twitter"
+            default: return nil
+            }
+        }
     }
 
     @State private var selectedPlatform: Platform = .snapchat
@@ -253,12 +352,26 @@ struct SearchView: View {
 
                     if isBusy { ProgressView().padding() }
 
-                    if selectedPlatform.usesExtractor {
-                        if let r = exResult {
+                    if let r = exResult {
+                        if r.items.isEmpty {
                             ExtractorResultView(result: r) { f in
                                 DownloadManager.shared.enqueueExtracted(result: r, format: f, source: exSource, platform: exPlatform)
                                 showToast("added_to_downloads")
                             }
+                            .padding(.horizontal)
+                        } else {
+                            ExtractorItemsView(
+                                result: r,
+                                items: currentItems,
+                                selectedIDs: selectedItemIDs,
+                                onToggle: { toggleSelection(for: $0) },
+                                onDownload: { download($0) },
+                                onDownloadMany: { downloadMany($0) },
+                                onDownloadAudio: { f in
+                                    DownloadManager.shared.enqueueExtracted(result: r, format: f, source: exSource, platform: exPlatform)
+                                    showToast("added_to_downloads")
+                                }
+                            )
                             .padding(.horizontal)
                         }
                     } else if !api.mediaItems.isEmpty {
@@ -375,6 +488,7 @@ struct SearchView: View {
         if l.contains("youtu") { target = .youtube }
         else if l.contains("tiktok") { target = .tiktok }
         else if l.contains("pinterest") || l.contains("pin.it") { target = .pinterest }
+        else if l.contains("snapchat.com") { target = .snapchat }
         else if l.contains("instagram.com") { target = .instagram }
         else if l.contains("twitter.com") || l.contains("x.com") { target = .twitter }
         else { return }
@@ -399,18 +513,7 @@ struct SearchView: View {
         selectedItemIDs.removeAll()
         isInputFocused = false
 
-        if selectedPlatform.usesExtractor {
-            searchExtractor(text)
-            return
-        }
-        let platform: String
-        switch selectedPlatform {
-        case .snapchat: platform = "snapchat"
-        case .instagram: platform = "meta"
-        case .twitter: platform = "twitter"
-        case .tiktok, .pinterest, .youtube: return   // handled above by the extractor
-        }
-        api.fetchMedia(from: text, platform: platform)
+        searchExtractor(text)
     }
 
     /// Platform name stored with the download, taken from the link itself (so a YouTube link pasted under another tab is still labelled YouTube).
@@ -419,11 +522,18 @@ struct SearchView: View {
         if l.contains("youtu") { return "youtube" }
         if l.contains("tiktok") { return "tiktok" }
         if l.contains("pinterest") || l.contains("pin.it") { return "pinterest" }
+        if l.contains("snapchat") { return "snapchat" }
         return selectedPlatform.rawValue
     }
 
-    /// YouTube, TikTok and Pinterest never go through the remote API: the extractor runs on this device.
-    private func searchExtractor(_ link: String) {
+    /// Every link goes through the extractor that runs on this device. A Snapchat user name becomes its profile link.
+    private func searchExtractor(_ typed: String) {
+        var link = typed
+        if selectedPlatform == .snapchat {
+            link = IncomingLink.firstURL(in: typed)
+                ?? "https://www.snapchat.com/@" + typed.trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
+        }
+        api.reset()
         exLoading = true
         exResult = nil
         ExtractorEngine.shared.extract(link) { result in
@@ -434,6 +544,11 @@ struct SearchView: View {
                 exPlatform = detectPlatform(link)
                 exResult = r
             case .failure(let e):
+                // Instagram / X: the remote API is only a fallback
+                if let name = selectedPlatform.apiFallback {
+                    api.fetchMedia(from: typed, platform: name)
+                    return
+                }
                 switch e {
                 case .engine: alertMsg = "engine_failed".localized()
                 case .unsupported: alertMsg = "yt_invalid".localized()
@@ -442,6 +557,23 @@ struct SearchView: View {
                 showAlert = true
             }
         }
+    }
+
+    /// The rows of the list that is on screen (extractor list result, or the remote API list).
+    private var currentItems: [UniversalMediaItem] {
+        if let r = exResult, !r.items.isEmpty {
+            return r.items.map {
+                UniversalMediaItem(id: $0.id, url: $0.url, type: $0.type, platform: exPlatform,
+                                   thumbnailURL: $0.thumb, username: nil, title: $0.title, createdAt: $0.date)
+            }
+        }
+        return api.mediaItems
+    }
+
+    private func downloadMany(_ list: [UniversalMediaItem]) {
+        for item in list { DownloadManager.shared.enqueue(item: item) }
+        selectedItemIDs.removeAll()
+        if !list.isEmpty { showToast("added_to_downloads") }
     }
 
     private func toggleSelection(for item: UniversalMediaItem) {
@@ -454,7 +586,7 @@ struct SearchView: View {
     }
 
     private func downloadSelected() {
-        let chosen = api.mediaItems.filter { selectedItemIDs.contains($0.id) }
+        let chosen = currentItems.filter { selectedItemIDs.contains($0.id) }
         for item in chosen { DownloadManager.shared.enqueue(item: item) }
         selectedItemIDs.removeAll()
         if !chosen.isEmpty { showToast("added_to_downloads") }

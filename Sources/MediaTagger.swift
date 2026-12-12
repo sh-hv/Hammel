@@ -5,7 +5,7 @@ import AVFoundation
 /// Fixes and tags downloaded audio:
 ///  - finds the real audio format from the file itself (TikTok sounds can be MP3, M4A ...), whatever the link said
 ///  - cuts off a wrong duration (extra silence / frozen last frame after the real end)
-///  - writes title, artist, album and a square cover picture into the file (M4A and MP3)
+///  - writes title, artist, album and the cover picture (original size) into the file (M4A and MP3)
 enum MediaTagger {
 
     struct Tags {
@@ -101,20 +101,14 @@ enum MediaTagger {
         return out
     }
 
-    /// Centre-crops to a square and returns JPEG data (music players show square covers).
+    /// The cover goes into the file exactly as the site gives it: no crop, no resize.
+    /// (Only re-encoded as JPEG when it is not one already, so every player can read it.)
+    /// The function keeps its old name so the callers stay as they are.
     static func squareJPEG(_ data: Data?, side: CGFloat = 800) -> Data? {
-        guard let data = data, let img = UIImage(data: data), let cg = img.cgImage else { return nil }
-        let w = cg.width, h = cg.height
-        let s = min(w, h)
-        guard s > 0, let cropped = cg.cropping(to: CGRect(x: (w - s) / 2, y: (h - s) / 2, width: s, height: s)) else { return nil }
-        let target = min(CGFloat(s), side)
-        let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 1
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: target, height: target), format: fmt)
-        let out = renderer.image { _ in
-            UIImage(cgImage: cropped).draw(in: CGRect(x: 0, y: 0, width: target, height: target))
-        }
-        return out.jpegData(compressionQuality: 0.9)
+        guard let data = data, !data.isEmpty else { return nil }
+        if data.count > 2, data[data.startIndex] == 0xFF, data[data.startIndex + 1] == 0xD8 { return data }
+        guard let img = UIImage(data: data) else { return nil }
+        return img.jpegData(compressionQuality: 0.95)
     }
 
     // MARK: Durations

@@ -56,6 +56,20 @@ struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
+// MARK: - Buttons
+
+/// Soft press effect used by every player button.
+struct PlayerPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.90 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private func playerTap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+
 // MARK: - Cover
 
 struct PlayerArtwork: View {
@@ -108,12 +122,14 @@ struct MiniPlayerBar: View {
                         Text(item.subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 6)
-                    Button { pm.toggle() } label: {
-                        Image(systemName: pm.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 36, height: 36)
+                    Button { playerTap(); pm.toggle() } label: {
+                        Image(systemName: pm.isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44)
                     }
-                    Button { pm.next() } label: {
-                        Image(systemName: "forward.fill").font(.title3).frame(width: 36, height: 36)
+                    .buttonStyle(PlayerPressStyle())
+                    Button { playerTap(); pm.next() } label: {
+                        Image(systemName: "forward.fill").font(.title3).frame(width: 44, height: 44)
                     }
+                    .buttonStyle(PlayerPressStyle())
                 }
                 .foregroundColor(.primary)
                 .padding(.horizontal, 14)
@@ -149,8 +165,8 @@ struct FullPlayerView: View {
         ZStack {
             background
             if let item = pm.currentItem {
-                VStack(spacing: 20) {
-                    VStack(spacing: 20) {
+                VStack(spacing: 16) {
+                    VStack(spacing: 16) {
                         topBar
                         media(item)
                     }
@@ -190,29 +206,23 @@ struct FullPlayerView: View {
     private var topBar: some View {
         HStack {
             Button { pm.showFull = false } label: {
-                Image(systemName: "chevron.down").font(.title3.weight(.semibold)).padding(10)
+                Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
                     .background(.thinMaterial, in: Circle())
             }
+            .buttonStyle(PlayerPressStyle())
             Spacer()
             Text("now_playing".localized()).font(.footnote.weight(.semibold)).foregroundColor(.secondary)
             Spacer()
             Menu {
-                Section(header: Text("sleep_timer".localized())) {
-                    ForEach([15, 30, 45, 60], id: \.self) { m in
-                        Button("\(m) " + "minutes_short".localized()) { pm.setSleepTimer(minutes: m) }
-                    }
-                    if pm.sleepEndsAt != nil {
-                        Button("sleep_off".localized()) { pm.setSleepTimer(minutes: nil) }
-                    }
-                }
                 Button(role: .destructive) { pm.stop() } label: {
                     Label("stop_player".localized(), systemImage: "stop.circle")
                 }
             } label: {
-                Image(systemName: pm.sleepEndsAt != nil ? "moon.zzz.fill" : "ellipsis")
-                    .font(.title3.weight(.semibold)).padding(10)
+                Image(systemName: "ellipsis")
+                    .font(.title3.weight(.semibold)).frame(width: 44, height: 44)
                     .background(.thinMaterial, in: Circle())
             }
+            .buttonStyle(PlayerPressStyle())
         }
         .foregroundColor(.primary)
     }
@@ -222,13 +232,13 @@ struct FullPlayerView: View {
         if item.isVideo {
             PlayerSurface()
                 .aspectRatio(pm.videoAspect, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: UIScreen.main.bounds.height * 0.45)
+                .frame(maxWidth: .infinity, maxHeight: UIScreen.main.bounds.height * 0.40)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
         } else {
             PlayerArtwork(image: pm.artwork, isVideo: false)
                 .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: UIScreen.main.bounds.height * 0.38)
+                .frame(maxWidth: .infinity, maxHeight: UIScreen.main.bounds.height * 0.34)
                 .clipShape(RoundedRectangle(cornerRadius: 22))
                 .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
                 .padding(.horizontal, 6)
@@ -264,57 +274,138 @@ struct FullPlayerView: View {
         }
     }
 
+    /// shuffle · previous · play/pause · next · repeat
     private var transport: some View {
-        HStack {
-            Button { pm.shuffle.toggle() } label: {
-                Image(systemName: "shuffle").font(.body).foregroundColor(pm.shuffle ? appColor : .secondary)
+        HStack(spacing: 0) {
+            toggleButton("shuffle", on: pm.shuffle) { pm.shuffle.toggle() }
+            Spacer()
+            plainButton("backward.fill", size: 26) { pm.previous() }
+            Spacer()
+            Button { playerTap(); pm.toggle() } label: {
+                ZStack {
+                    Circle().fill(appColor)
+                    Image(systemName: pm.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundColor(.white)
+                        .offset(x: pm.isPlaying ? 0 : 2)
+                }
+                .frame(width: 74, height: 74)
+                .shadow(color: appColor.opacity(0.35), radius: 10, y: 4)
             }
+            .buttonStyle(PlayerPressStyle())
             Spacer()
-            Button { pm.previous() } label: { Image(systemName: "backward.fill").font(.title2) }
+            plainButton("forward.fill", size: 26) { pm.next() }
             Spacer()
-            Button { pm.skip(by: -15) } label: { Image(systemName: "gobackward.15").font(.title2) }
-            Spacer()
-            Button { pm.toggle() } label: {
-                Image(systemName: pm.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 66))
+            toggleButton(pm.repeatMode == .one ? "repeat.1" : "repeat", on: pm.repeatMode != .off) { pm.cycleRepeat() }
+                .accessibilityLabel(Text((pm.repeatMode == .off ? "repeat_off" : pm.repeatMode == .all ? "repeat_all" : "repeat_one").localized()))
+        }
+        .foregroundColor(.primary)
+    }
+
+    /// -15 · speed · sleep timer · +15  (all the same pill style), then AirPlay / PiP / queue
+    private func bottomRow(_ item: PlayerItem) -> some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                circleButton("gobackward.15") { pm.skip(by: -15) }
+                speedMenu
+                sleepMenu
+                circleButton("goforward.15") { pm.skip(by: 15) }
             }
-            Spacer()
-            Button { pm.skip(by: 15) } label: { Image(systemName: "goforward.15").font(.title2) }
-            Spacer()
-            Button { pm.next() } label: { Image(systemName: "forward.fill").font(.title2) }
-            Spacer()
-            Button { pm.cycleRepeat() } label: {
-                Image(systemName: pm.repeatMode == .one ? "repeat.1" : "repeat").font(.body)
-                    .foregroundColor(pm.repeatMode == .off ? .secondary : appColor)
+            HStack {
+                AirPlayButton().frame(width: 44, height: 44)
+                Spacer()
+                if item.isVideo && AVPictureInPictureController.isPictureInPictureSupported() {
+                    plainButton(pm.pipActive ? "pip.exit" : "pip.enter", size: 20) { pm.togglePiP() }
+                    Spacer()
+                }
+                plainButton("list.bullet", size: 20) { showQueue = true }
             }
         }
         .foregroundColor(.primary)
     }
 
-    private func bottomRow(_ item: PlayerItem) -> some View {
-        HStack(spacing: 26) {
-            Menu {
-                ForEach(speeds, id: \.self) { s in
-                    Button {
-                        pm.setRate(s)
-                    } label: {
-                        if pm.rate == s { Label(speedLabel(s), systemImage: "checkmark") } else { Text(speedLabel(s)) }
+    private var speedMenu: some View {
+        Menu {
+            ForEach(speeds, id: \.self) { s in
+                Button {
+                    pm.setRate(s)
+                } label: {
+                    if pm.rate == s { Label(speedLabel(s), systemImage: "checkmark") } else { Text(speedLabel(s)) }
+                }
+            }
+        } label: {
+            pill(active: pm.rate != 1.0) {
+                Text(speedLabel(pm.rate)).font(.subheadline.weight(.semibold))
+            }
+        }
+        .buttonStyle(PlayerPressStyle())
+    }
+
+    private var sleepActive: Bool { pm.sleepEndsAt != nil || pm.sleepAtTrackEnd }
+
+    private var sleepMenu: some View {
+        Menu {
+            Section(header: Text("sleep_timer".localized())) {
+                ForEach([15, 30, 45, 60], id: \.self) { m in
+                    Button("\(m) " + "minutes_short".localized()) { pm.setSleepTimer(minutes: m) }
+                }
+                Button("sleep_end_track".localized()) { pm.setSleepAtEndOfTrack() }
+                if sleepActive {
+                    Button(role: .destructive) { pm.setSleepTimer(minutes: nil) } label: {
+                        Label("sleep_off".localized(), systemImage: "moon.zzz")
                     }
                 }
-            } label: {
-                Text(speedLabel(pm.rate))
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(.thinMaterial, in: Capsule())
             }
-            Spacer()
-            if item.isVideo && AVPictureInPictureController.isPictureInPictureSupported() {
-                Button { pm.togglePiP() } label: { Image(systemName: pm.pipActive ? "pip.exit" : "pip.enter") }
+        } label: {
+            pill(active: sleepActive) {
+                HStack(spacing: 5) {
+                    Image(systemName: sleepActive ? "moon.zzz.fill" : "moon.zzz").font(.subheadline.weight(.semibold))
+                    if let end = pm.sleepEndsAt {
+                        TimelineView(.periodic(from: Date(), by: 1)) { ctx in
+                            Text(timeString(max(0, end.timeIntervalSince(ctx.date))))
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                        }
+                    }
+                }
             }
-            AirPlayButton().frame(width: 28, height: 28)
-            Button { showQueue = true } label: { Image(systemName: "list.bullet") }
         }
-        .font(.title3)
-        .foregroundColor(.primary)
+        .buttonStyle(PlayerPressStyle())
+    }
+
+    // MARK: button builders
+
+    private func pill<Content: View>(active: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .foregroundColor(active ? .white : .primary)
+            .frame(minWidth: 64, minHeight: 44)
+            .padding(.horizontal, 10)
+            .background(Group { if active { Capsule().fill(appColor) } else { Capsule().fill(.thinMaterial) } })
+    }
+
+    private func circleButton(_ name: String, _ action: @escaping () -> Void) -> some View {
+        Button { playerTap(); action() } label: {
+            Image(systemName: name).font(.title3.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .background(.thinMaterial, in: Circle())
+        }
+        .buttonStyle(PlayerPressStyle())
+    }
+
+    private func plainButton(_ name: String, size: CGFloat, _ action: @escaping () -> Void) -> some View {
+        Button { playerTap(); action() } label: {
+            Image(systemName: name).font(.system(size: size, weight: .semibold)).frame(width: 44, height: 44)
+        }
+        .buttonStyle(PlayerPressStyle())
+    }
+
+    private func toggleButton(_ name: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { playerTap(); action() } label: {
+            Image(systemName: name).font(.system(size: 18, weight: .semibold))
+                .foregroundColor(on ? appColor : .secondary)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(on ? appColor.opacity(0.16) : Color.clear))
+        }
+        .buttonStyle(PlayerPressStyle())
     }
 
     private func speedLabel(_ s: Float) -> String { String(format: "%g×", Double(s)) }

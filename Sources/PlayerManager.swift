@@ -30,6 +30,7 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
     @Published private(set) var artwork: UIImage? = nil
     @Published private(set) var videoAspect: CGFloat = 16.0 / 9.0
     @Published private(set) var sleepEndsAt: Date? = nil
+    @Published private(set) var sleepAtTrackEnd = false
     @Published private(set) var pipActive = false
     @Published var rate: Float = 1.0
     @Published var showFull = false
@@ -179,8 +180,14 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
         }
     }
 
+    /// Pauses when the track that is playing now ends.
+    func setSleepAtEndOfTrack() {
+        setSleepTimer(minutes: nil)
+        sleepAtTrackEnd = true
+    }
+
     func setSleepTimer(minutes: Int?) {
-        sleepTimer?.invalidate(); sleepTimer = nil; sleepEndsAt = nil
+        sleepTimer?.invalidate(); sleepTimer = nil; sleepEndsAt = nil; sleepAtTrackEnd = false
         guard let m = minutes else { return }
         let seconds = Double(m) * 60
         sleepEndsAt = Date().addingTimeInterval(seconds)
@@ -211,6 +218,12 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
     @objc private func itemEnded(_ n: Notification) {
         guard let it = n.object as? AVPlayerItem, it === player.currentItem else { return }
         DispatchQueue.main.async {
+            if self.sleepAtTrackEnd {            // sleep timer set to "end of track"
+                self.sleepAtTrackEnd = false
+                self.pause()
+                self.updateNowPlaying()
+                return
+            }
             if self.repeatMode == .one { self.seek(to: 0); self.play(); return }
             if !self.shuffle, self.index + 1 >= self.queue.count, self.repeatMode == .off {
                 self.userWantsPlaying = false      // end of the queue: stay on the last item, paused

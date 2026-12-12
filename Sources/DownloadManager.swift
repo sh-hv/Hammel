@@ -463,6 +463,7 @@ final class DownloadManager: NSObject, ObservableObject {
         // 2) final file name (reserved so two downloads never collide)
         var ext = (rec.kind == "image" || rec.kind == "audio") ? rec.streams[0].ext : "mp4"
         if rec.kind == "audio", let real = MediaTagger.sniffExtension(files[0]) { ext = real }   // the file decides, not the link
+        if rec.kind == "image", let real = DownloadManager.normalizeImage(files[0]) { ext = real }   // WebP / HEIC are saved as JPEG
         let dest: URL = DispatchQueue.main.sync { AppPaths.uniqueURL(base: rec.baseName, ext: ext) }
         do {
             if rec.isMergeJob {
@@ -483,6 +484,20 @@ final class DownloadManager: NSObject, ObservableObject {
         }
         try? fm.removeItem(at: partsDir(rec.id))
         return dest
+    }
+
+    /// Looks at the first bytes of a downloaded picture. JPEG / PNG / GIF stay as they are; anything else
+    /// (WebP, HEIC ...) is converted to JPEG in place, because Photos and most viewers cannot open WebP.
+    /// Returns the extension the file should get, or nil when it could not be read.
+    private static func normalizeImage(_ url: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        let b = [UInt8](h.readData(ofLength: 12))
+        try? h.close()
+        if b.count >= 3, b[0] == 0xFF, b[1] == 0xD8 { return "jpg" }
+        if b.count >= 4, b[0] == 0x89, b[1] == 0x50, b[2] == 0x4E, b[3] == 0x47 { return "png" }
+        if b.count >= 4, b[0] == 0x47, b[1] == 0x49, b[2] == 0x46 { return "gif" }
+        guard let img = UIImage(contentsOfFile: url.path), let jpg = img.jpegData(compressionQuality: 0.95) else { return nil }
+        do { try jpg.write(to: url, options: .atomic); return "jpg" } catch { return nil }
     }
 
     private func concatenate(_ parts: [URL], to out: URL) throws {

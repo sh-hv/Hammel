@@ -172,27 +172,38 @@ struct FullPlayerView: View {
 
     private let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
+    private var compact: Bool { UIScreen.main.bounds.height < 700 }
+
     var body: some View {
         ZStack {
             background
             if let item = pm.currentItem {
-                VStack(spacing: 18) {
-                    VStack(spacing: 14) {
+                VStack(spacing: 0) {
+                    // top: takes whatever height is left; the cover / video is centred in it
+                    VStack(spacing: 0) {
                         grabber
-                        media(item)
+                        GeometryReader { g in
+                            media(item, in: g.size)
+                                .frame(width: g.size.width, height: g.size.height)
+                        }
                     }
                     .contentShape(Rectangle())
                     .gesture(DragGesture().onEnded { if $0.translation.height > 120 { pm.showFull = false } })
 
-                    info(item)
-                    seekBar
-                    transport
-                    volumeRow
-                    bottomBar(item)
-                    Spacer(minLength: 0)
+                    // bottom: the controls always sit at the bottom of the screen
+                    VStack(spacing: compact ? 10 : 16) {
+                        info(item)
+                        seekBar
+                        transport
+                        volumeRow
+                        bottomBar(item)
+                    }
+                    .padding(.top, 10)
                 }
+                .frame(maxWidth: 560)          // on iPad / landscape the controls do not stretch over the whole width
                 .padding(.horizontal, 24)
-                .padding(.bottom, 12)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
             }
         }
         .sheet(isPresented: $showQueue) { QueueView() }
@@ -227,27 +238,43 @@ struct FullPlayerView: View {
         .buttonStyle(PlayerPressStyle())
     }
 
-    /// Cover and video share the same spot. It grows while playing and shrinks when paused.
+    /// Cover and video share the same spot. It fits the free space for any screen size, has soft Apple-style
+    /// (continuous) corners, grows while playing and shrinks when paused.
     @ViewBuilder
-    private func media(_ item: PlayerItem) -> some View {
-        if item.isVideo {
-            PlayerSurface()
-                .aspectRatio(pm.videoAspect, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: UIScreen.main.bounds.height * 0.34)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .shadow(color: .black.opacity(pm.isPlaying ? 0.35 : 0.15), radius: pm.isPlaying ? 22 : 8, y: pm.isPlaying ? 12 : 4)
-                .scaleEffect(pm.isPlaying ? 1 : 0.94)
-                .animation(.spring(response: 0.45, dampingFraction: 0.75), value: pm.isPlaying)
-        } else {
-            PlayerArtwork(image: pm.artwork, isVideo: false)
-                .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: UIScreen.main.bounds.height * 0.34)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .shadow(color: .black.opacity(pm.isPlaying ? 0.4 : 0.15), radius: pm.isPlaying ? 26 : 8, y: pm.isPlaying ? 14 : 4)
-                .scaleEffect(pm.isPlaying ? 1 : 0.86)
-                .animation(.spring(response: 0.45, dampingFraction: 0.75), value: pm.isPlaying)
-                .padding(.horizontal, 6)
+    private func media(_ item: PlayerItem, in size: CGSize) -> some View {
+        let ar = mediaAspect(item)
+        let box = fitted(aspect: ar, in: CGSize(width: max(size.width - 12, 1), height: max(size.height - 12, 1)))
+        Group {
+            if item.isVideo {
+                PlayerSurface()
+            } else {
+                PlayerArtwork(image: pm.artwork, isVideo: false)
+            }
         }
+        .frame(width: box.width, height: box.height)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .shadow(color: .black.opacity(pm.isPlaying ? 0.38 : 0.15), radius: pm.isPlaying ? 24 : 8, y: pm.isPlaying ? 12 : 4)
+        .scaleEffect(pm.isPlaying ? 1 : (item.isVideo ? 0.94 : 0.88))
+        .animation(.spring(response: 0.45, dampingFraction: 0.75), value: pm.isPlaying)
+    }
+
+    /// Width / height of what is shown: the video's own shape, or the cover's own shape (never cropped).
+    private func mediaAspect(_ item: PlayerItem) -> CGFloat {
+        if item.isVideo {
+            let a = CGFloat(pm.videoAspect)
+            return a.isFinite && a > 0 ? min(max(a, 0.4), 2.4) : 16.0 / 9.0
+        }
+        if let img = pm.artwork, img.size.height > 0 {
+            return min(max(img.size.width / img.size.height, 0.6), 1.8)
+        }
+        return 1
+    }
+
+    private func fitted(aspect: CGFloat, in size: CGSize) -> CGSize {
+        var w = size.width
+        var h = w / aspect
+        if h > size.height { h = size.height; w = h * aspect }
+        return CGSize(width: w, height: h)
     }
 
     private func info(_ item: PlayerItem) -> some View {

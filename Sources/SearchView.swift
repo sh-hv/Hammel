@@ -259,7 +259,7 @@ struct ExtractorItemsView: View {
 
 struct SearchView: View {
     enum Platform: String, CaseIterable {
-        case snapchat, instagram, twitter, tiktok, pinterest, youtube
+        case snapchat, instagram, twitter, facebook, tiktok, pinterest, youtube
 
         /// Every platform runs through the on-device extractor (extractors.js).
         /// Instagram and X keep the remote API only as a fallback when the extractor fails.
@@ -489,6 +489,7 @@ struct SearchView: View {
         else if l.contains("tiktok") { target = .tiktok }
         else if l.contains("pinterest") || l.contains("pin.it") { target = .pinterest }
         else if l.contains("snapchat.com") { target = .snapchat }
+        else if l.contains("facebook.com") || l.contains("fb.watch") || l.contains("fb.com") { target = .facebook }
         else if l.contains("instagram.com") { target = .instagram }
         else if l.contains("twitter.com") || l.contains("x.com") { target = .twitter }
         else { return }
@@ -523,6 +524,7 @@ struct SearchView: View {
         if l.contains("tiktok") { return "tiktok" }
         if l.contains("pinterest") || l.contains("pin.it") { return "pinterest" }
         if l.contains("snapchat") { return "snapchat" }
+        if l.contains("facebook.com") || l.contains("fb.watch") || l.contains("fb.com") { return "facebook" }
         return selectedPlatform.rawValue
     }
 

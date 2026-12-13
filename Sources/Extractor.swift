@@ -178,6 +178,7 @@ final class ExtractorEngine: ObservableObject {
         if let h = o["headers"] as? [String: Any] { for (k, v) in h { r.setValue("\(v)", forHTTPHeaderField: k) } }
         if r.value(forHTTPHeaderField: "User-Agent") == nil { r.setValue(HTTPDefaults.userAgent, forHTTPHeaderField: "User-Agent") }
         if let t = (o["timeout"] as? NSNumber)?.doubleValue, t > 0 { r.timeoutInterval = t }
+        if (o["nocookies"] as? Bool) == true { r.httpShouldHandleCookies = false }   // asked by the script: no cookies, like a first visit
         if let b = o["body"] as? String { r.httpBody = b.data(using: .utf8) }
         session.dataTask(with: r) { data, resp, err in
             if let err = err { reply(["error": err.localizedDescription]); return }

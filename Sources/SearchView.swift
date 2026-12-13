@@ -109,12 +109,16 @@ struct ExtractorResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SafeAsyncImage(url: URL(string: result.thumb ?? ""), placeholder: Image(systemName: "play.rectangle"))
-                .aspectRatio(contentMode: .fill)
-                .frame(maxWidth: .infinity)
+            // The box is always 16:9. The picture sits inside it and can never change its size
+            // (tall videos used to stretch the card and break the screen).
+            Color(.systemGray5)
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .background(Color(.systemGray5))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .frame(maxWidth: .infinity)
+                .overlay(
+                    SafeAsyncImage(url: URL(string: result.thumb ?? ""), placeholder: Image(systemName: "play.rectangle"))
+                        .aspectRatio(contentMode: .fit)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
             Text(result.title).font(.headline).lineLimit(3)
             HStack(spacing: 6) {

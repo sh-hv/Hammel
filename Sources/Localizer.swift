@@ -66,6 +66,7 @@ final class Localizer: ObservableObject {
         "warning_message": ["ar": "أبرئ ذمتي من أي استخدام غير لائق", "en": "I absolve myself of any inappropriate use"],
         "permission_denied": ["ar": "أذن المعرض مطلوب", "en": "Gallery permission needed"],
         "snapchat": ["ar": "سناب شات", "en": "Snapchat"],
+        "facebook": ["ar": "فيسبوك", "en": "Facebook"],
         "instagram": ["ar": "انستغرام", "en": "Instagram"],
         "twitter": ["ar": "تويتر", "en": "Twitter"],
         "tiktok": ["ar": "تيك توك", "en": "TikTok"],

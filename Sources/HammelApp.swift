@@ -85,27 +85,34 @@ struct ContentView: View {
     @State private var tab = 0
 
     var body: some View {
-        TabView(selection: $tab) {
-            SearchView()
-                .miniPlayerInset()
-                .tabItem { Label("search_tab".localized(), systemImage: "magnifyingglass") }
-                .tag(0)
-            DownloadsView()
-                .miniPlayerInset()
-                .tabItem { Label("downloads_tab".localized(), systemImage: "arrow.down.circle") }
-                .badge(downloads.activeCount)
-                .tag(1)
-            SettingsView()
-                .miniPlayerInset()
-                .tabItem { Label("settings_tab".localized(), systemImage: "slider.horizontal.3") }
-                .tag(2)
+        ZStack {
+            TabView(selection: $tab) {
+                SearchView()
+                    .miniPlayerInset()
+                    .tabItem { Label("search_tab".localized(), systemImage: "magnifyingglass") }
+                    .tag(0)
+                DownloadsView()
+                    .miniPlayerInset()
+                    .tabItem { Label("downloads_tab".localized(), systemImage: "arrow.down.circle") }
+                    .badge(downloads.activeCount)
+                    .tag(1)
+                SettingsView()
+                    .miniPlayerInset()
+                    .tabItem { Label("settings_tab".localized(), systemImage: "slider.horizontal.3") }
+                    .tag(2)
+            }
+            .accentColor(appColor)
+
+            // The full player slides up over the tabs, and follows your finger when you pull it down.
+            if player.showFull {
+                FullPlayerView()
+                    .environment(\.appColor, appColor)
+                    .environmentObject(localizer)
+                    .transition(.move(edge: .bottom))
+                    .zIndex(1)
+            }
         }
-        .accentColor(appColor)
-        .fullScreenCover(isPresented: $player.showFull) {
-            FullPlayerView()
-                .environment(\.appColor, appColor)
-                .environmentObject(localizer)
-        }
+        .animation(.spring(response: 0.5, dampingFraction: 0.88), value: player.showFull)
         .onReceive(IncomingLink.shared.$pending) { link in
             if link != nil { tab = 0 }   // a shared / copied link always lands in the search tab
         }

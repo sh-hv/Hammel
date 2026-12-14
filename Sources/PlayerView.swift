@@ -160,6 +160,29 @@ extension View {
     }
 }
 
+/// Blurred cover behind the player. It is its own view and flattened once, so it is not re-drawn
+/// every time the playback time changes (this is what made the player feel heavy).
+struct PlayerBackground: View {
+    let image: UIImage?
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Color(.systemBackground)
+            if let img = image {
+                Color.clear
+                    .overlay(Image(uiImage: img).resizable().scaledToFill().blur(radius: 70).opacity(0.55))
+                    .clipped()
+            } else {
+                LinearGradient(colors: [tint.opacity(0.35), Color(.systemBackground)], startPoint: .top, endPoint: .bottom)
+            }
+            Color(.systemBackground).opacity(0.25)
+        }
+        .drawingGroup()
+        .ignoresSafeArea()
+    }
+}
+
 // MARK: - Full player
 
 struct FullPlayerView: View {
@@ -169,14 +192,18 @@ struct FullPlayerView: View {
     @State private var scrubbing = false
     @State private var scrubValue = 0.0
     @State private var showQueue = false
+    @State private var dragY: CGFloat = 0          // how far the player has been pulled down
 
     private let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
     private var compact: Bool { UIScreen.main.bounds.height < 700 }
 
+    private var dragProgress: CGFloat { min(max(dragY / 500, 0), 1) }
+
     var body: some View {
         ZStack {
-            background
+            PlayerBackground(image: pm.artwork, tint: appColor)
+                .clipShape(RoundedRectangle(cornerRadius: dragY > 0 ? 38 : 0, style: .continuous))
             if let item = pm.currentItem {
                 VStack(spacing: 0) {
                     // top: takes whatever height is left; the cover / video is centred in it
@@ -187,8 +214,6 @@ struct FullPlayerView: View {
                                 .frame(width: g.size.width, height: g.size.height)
                         }
                     }
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture().onEnded { if $0.translation.height > 120 { pm.showFull = false } })
 
                     // bottom: the controls always sit at the bottom of the screen
                     VStack(spacing: compact ? 10 : 16) {
@@ -206,29 +231,35 @@ struct FullPlayerView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .contentShape(Rectangle())
+        .scaleEffect(1 - dragProgress * 0.08, anchor: .top)     // it shrinks a little while you pull it down
+        .offset(y: dragY)
+        .gesture(dismissDrag)
         .sheet(isPresented: $showQueue) { QueueView() }
+    }
+
+    /// Pull down from anywhere: the player follows your finger and the app shows underneath.
+    /// Let go past the middle (or flick) and it slides away; otherwise it springs back.
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { v in
+                if dragY == 0 && !(v.translation.height > 0 && v.translation.height > abs(v.translation.width)) { return }
+                dragY = max(0, v.translation.height)
+            }
+            .onEnded { v in
+                if dragY > 130 || v.predictedEndTranslation.height > 420 {
+                    withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) { pm.showFull = false }
+                } else {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { dragY = 0 }
+                }
+            }
     }
 
     // MARK: pieces
 
-    private var background: some View {
-        ZStack {
-            Color(.systemBackground)
-            if let img = pm.artwork {
-                Color.clear
-                    .overlay(Image(uiImage: img).resizable().scaledToFill().blur(radius: 70).opacity(0.55))
-                    .clipped()
-            } else {
-                LinearGradient(colors: [appColor.opacity(0.35), Color(.systemBackground)], startPoint: .top, endPoint: .bottom)
-            }
-            Color(.systemBackground).opacity(0.25)
-        }
-        .ignoresSafeArea()
-    }
-
     /// The small bar at the top: tap or swipe down to close.
     private var grabber: some View {
-        Button { pm.showFull = false } label: {
+        Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) { pm.showFull = false } } label: {
             Capsule()
                 .fill(Color.primary.opacity(0.3))
                 .frame(width: 40, height: 5)
@@ -252,10 +283,15 @@ struct FullPlayerView: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: artRadius(box), style: .continuous))
         .shadow(color: .black.opacity(pm.isPlaying ? 0.38 : 0.15), radius: pm.isPlaying ? 24 : 8, y: pm.isPlaying ? 12 : 4)
         .scaleEffect(pm.isPlaying ? 1 : (item.isVideo ? 0.94 : 0.88))
         .animation(.spring(response: 0.45, dampingFraction: 0.75), value: pm.isPlaying)
+    }
+
+    /// Apple keeps the corners of the cover small and soft: about 3% of its width (roughly 8-12 pt), continuous curve.
+    private func artRadius(_ box: CGSize) -> CGFloat {
+        min(max(min(box.width, box.height) * 0.03, 8), 12)
     }
 
     /// Width / height of what is shown: the video's own shape, or the cover's own shape (never cropped).

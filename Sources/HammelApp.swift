@@ -101,7 +101,11 @@ struct ContentView: View {
                 .tag(2)
         }
         .accentColor(appColor)
-        .onAppear { PlayerPresenter.shared.install() }     // the full player is a UIKit screen laid over the whole window
+        .fullScreenCover(isPresented: $player.showFull) {
+            FullPlayerView()
+                .environment(\.appColor, appColor)
+                .environmentObject(localizer)
+        }
         .onReceive(IncomingLink.shared.$pending) { link in
             if link != nil { tab = 0 }   // a shared / copied link always lands in the search tab
         }

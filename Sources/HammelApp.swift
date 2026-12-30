@@ -10,27 +10,31 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-// MARK: - App color
+// MARK: - App color (monochrome: black in light mode, white in dark mode)
 
-enum AppColor: String, CaseIterable {
-    case original, blue, pink, green, purple
-    var color: Color {
-        switch self {
-        case .original: return .orange
-        case .blue: return .blue
-        case .pink: return .pink
-        case .green: return .green
-        case .purple: return .purple
-        }
-    }
-    var localizedName: String { "color_\(self)".localized() }
-}
-
-struct AppColorKey: EnvironmentKey { static let defaultValue: Color = .orange }
+struct AppColorKey: EnvironmentKey { static let defaultValue: Color = .primary }
 extension EnvironmentValues {
     var appColor: Color {
         get { self[AppColorKey.self] }
         set { self[AppColorKey.self] = newValue }
+    }
+}
+
+/// A switch that stays readable with a black or white accent.
+struct MonoToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer()
+            Capsule()
+                .fill(configuration.isOn ? Color.primary : Color(.systemGray4))
+                .frame(width: 51, height: 31)
+                .overlay(Circle().fill(Color(.systemBackground)).padding(2),
+                         alignment: configuration.isOn ? .trailing : .leading)
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.18)) { configuration.isOn.toggle() }
+                }
+        }
     }
 }
 
@@ -40,7 +44,6 @@ extension EnvironmentValues {
 struct HammelApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("appTheme") private var appTheme = "system"
-    @AppStorage("appColor") private var appColor = AppColor.original.rawValue
     @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
     @StateObject private var localizer = Localizer.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -55,7 +58,7 @@ struct HammelApp: App {
                 }
             }
             .preferredColorScheme(colorScheme)
-            .environment(\.appColor, AppColor(rawValue: appColor)?.color ?? .orange)
+            .accentColor(.primary)
             .environmentObject(localizer)
             .onOpenURL { url in IncomingLink.shared.handle(url: url) }
             .onAppear { IncomingLink.shared.checkClipboard() }

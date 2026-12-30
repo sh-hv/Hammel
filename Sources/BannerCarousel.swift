@@ -31,15 +31,12 @@ private struct BannerWidthKey: PreferenceKey {
 ///   width >= 600pt -> iPad set (3:1), max width 900pt, centered
 /// If the chosen set has no images the other set is used.
 struct BannerCarousel: View {
-    @EnvironmentObject var localizer: Localizer
-    @Environment(\.appColor) var appColor
     @State private var availableWidth: CGFloat = 0
     @State private var images: [UIImage] = []
     @State private var usedSet = "iphone"
     @State private var loadedFor = ""
     @State private var index = 0
     private let timer = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
-    private let telegram = URL(string: "https://t.me/ipaarab")!
 
     private var wantedSet: String { availableWidth >= 600 ? "ipad" : "iphone" }
 
@@ -53,24 +50,12 @@ struct BannerCarousel: View {
                 ZStack(alignment: .bottom) {
                     TabView(selection: $index) {
                         ForEach(images.indices, id: \.self) { i in
-                            ZStack(alignment: .bottomLeading) {
+                            ZStack {
                                 Image(uiImage: images[i])
                                     .resizable()
                                     .aspectRatio(contentMode: .fill)
                                     .frame(width: bw, height: bh)
                                     .clipped()
-                                if i == 0 {
-                                    Link(destination: telegram) {
-                                        Text("click_here".localized())
-                                            .font(.footnote.bold())
-                                            .foregroundColor(.white)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 8)
-                                            .background(appColor)
-                                            .clipShape(Capsule())
-                                    }
-                                    .padding(12)
-                                }
                             }
                             .tag(i)
                         }
@@ -89,7 +74,7 @@ struct BannerCarousel: View {
                     }
                 }
                 .frame(width: bw, height: bh)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity)

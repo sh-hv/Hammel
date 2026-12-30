@@ -140,7 +140,7 @@ struct ExtractorResultView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(appColor)
-                        .foregroundColor(.white)
+                        .foregroundColor(Color(.systemBackground))
                         .cornerRadius(12)
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -203,7 +203,7 @@ struct ExtractorItemsView: View {
                 if selectedIDs.isEmpty {
                     Button { onDownloadMany(items) } label: {
                         Text("download_all".localized())
-                            .font(.caption.bold()).foregroundColor(.white)
+                            .font(.caption.bold()).foregroundColor(Color(.systemBackground))
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(appColor).cornerRadius(20)
                     }
@@ -212,7 +212,7 @@ struct ExtractorItemsView: View {
                     Text("\(selectedIDs.count) \("selected".localized())").font(.caption).foregroundColor(appColor)
                     Button { onDownloadMany(items.filter { selectedIDs.contains($0.id) }) } label: {
                         Text("download_selected".localized())
-                            .font(.caption.bold()).foregroundColor(.white)
+                            .font(.caption.bold()).foregroundColor(Color(.systemBackground))
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(appColor).cornerRadius(20)
                     }
@@ -236,7 +236,7 @@ struct ExtractorItemsView: View {
                 Button { onDownloadAudio(a) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "music.note")
-                            .font(.title3).foregroundColor(.white)
+                            .font(.title3).foregroundColor(Color(.systemBackground))
                             .frame(width: 44, height: 44).background(appColor)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
@@ -315,8 +315,8 @@ struct SearchView: View {
                                             .font(.footnote)
                                             .padding(.horizontal, 14)
                                             .padding(.vertical, 8)
-                                            .background(selectedPlatform == p ? appColor : Color(.systemGray5))
-                                            .foregroundColor(selectedPlatform == p ? .white : .primary)
+                                            .background(selectedPlatform == p ? appColor : Color(.secondarySystemGroupedBackground))
+                                            .foregroundColor(selectedPlatform == p ? Color(.systemBackground) : .primary)
                                             .clipShape(RoundedRectangle(cornerRadius: 20))
                                     }
                                     .buttonStyle(PlainButtonStyle())
@@ -333,9 +333,9 @@ struct SearchView: View {
                         HStack {
                             TextField((selectedPlatform == .snapchat ? "username_placeholder" : "link_placeholder").localized(), text: $inputText)
                                 .padding(12)
-                                .background(Color(.systemGray6))
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(appColor.opacity(0.5), lineWidth: 1))
+                                .background(Color(.secondarySystemGroupedBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(appColor.opacity(0.12), lineWidth: 1))
                                 .autocapitalization(.none)
                                 .disableAutocorrection(true)
                                 .focused($isInputFocused)
@@ -344,9 +344,9 @@ struct SearchView: View {
                             Button(action: performSearch) {
                                 Image(systemName: "sparkle.magnifyingglass")
                                     .font(.title2)
-                                    .foregroundColor(appColor)
-                                    .padding(8)
-                                    .background(Color(.systemGray6))
+                                    .foregroundColor(Color(.systemBackground))
+                                    .frame(width: 46, height: 46)
+                                    .background(appColor)
                                     .clipShape(Circle())
                             }
                             .disabled(inputText.isEmpty || isBusy)
@@ -391,7 +391,7 @@ struct SearchView: View {
                                 Button(action: downloadSelected) {
                                     Text("download_selected".localized())      // text only, no icon
                                         .font(.caption.bold())
-                                        .foregroundColor(.white)
+                                        .foregroundColor(Color(.systemBackground))
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 6)
                                         .background(appColor)
@@ -426,7 +426,7 @@ struct SearchView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showHistory = true }) {
-                        Image(systemName: "sparkle").font(.title2).foregroundColor(appColor)
+                        Image(systemName: "clock.arrow.circlepath").font(.body.weight(.semibold)).foregroundColor(appColor)
                     }
                 }
                 ToolbarItem(placement: .navigationBarLeading) {

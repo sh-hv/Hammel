@@ -51,6 +51,7 @@ struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
         v.tintColor = .label
+        v.activeTintColor = .label
         v.prioritizesVideoDevices = false
         return v
     }
@@ -62,6 +63,7 @@ struct SystemVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
         let v = MPVolumeView(frame: .zero)
         v.showsRouteButton = false
+        v.tintColor = .label
         return v
     }
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
@@ -86,17 +88,16 @@ private func playerTap() { UIImpactFeedbackGenerator(style: .light).impactOccurr
 struct PlayerArtwork: View {
     let image: UIImage?
     let isVideo: Bool
-    @Environment(\.appColor) private var appColor
 
     var body: some View {
         ZStack {
             if let img = image {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
-                LinearGradient(colors: [appColor.opacity(0.95), appColor.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color(.systemGray5)
                 Image(systemName: isVideo ? "film" : "music.note")
                     .font(.system(size: 30))
-                    .foregroundColor(.white.opacity(0.9))
+                    .foregroundColor(.secondary)
             }
         }
         .clipped()

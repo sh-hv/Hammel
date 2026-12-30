@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @AppStorage("appTheme") private var theme = "system"
-    @AppStorage("appColor") private var color = AppColor.original.rawValue
     @AppStorage("savePhotos") private var savePhotos = true
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
@@ -36,22 +35,9 @@ struct SettingsView: View {
                     .pickerStyle(SegmentedPickerStyle())
                 }
 
-                Section(header: Text("color_section".localized())) {
-                    Picker("", selection: $color) {
-                        ForEach(AppColor.allCases, id: \.rawValue) { c in
-                            HStack {
-                                Circle().fill(c.color).frame(width: 20, height: 20)
-                                Text(c.localizedName)
-                            }
-                            .tag(c.rawValue)
-                        }
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
-
                 Section(header: Text("downloads_section".localized()), footer: Text("files_hint".localized())) {
                     Toggle("save_photos_toggle".localized(), isOn: $savePhotos)
-                        .toggleStyle(SwitchToggleStyle(tint: appColor))
+                        .toggleStyle(MonoToggleStyle())
                 }
 
                 Section(header: Text("youtube_engine_section".localized()), footer: Text("engine_hint".localized())) {

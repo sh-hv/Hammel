@@ -7,7 +7,7 @@ struct OnboardingView: View {
     
     var body: some View {
         ZStack {
-            LinearGradient(gradient: Gradient(colors: [appColor.opacity(0.15), Color(.systemBackground)]), startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            LinearGradient(gradient: Gradient(colors: [appColor.opacity(0.06), Color(.systemBackground)]), startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             VStack(spacing: 24) {
                 Spacer()
                 Text("app_name".localized()).font(.largeTitle.bold()).foregroundColor(.primary)
@@ -27,7 +27,7 @@ struct OnboardingView: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(appColor.opacity(0.08)))
                 Spacer()
                 Button(action: { withAnimation { hasSeenOnboarding = true } }) {
-                    Text("onboarding_continue".localized()).font(.headline).foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 16).background(appColor).cornerRadius(20).shadow(color: appColor.opacity(0.4), radius: 10, y: 5)
+                    Text("onboarding_continue".localized()).font(.headline).foregroundColor(Color(.systemBackground)).frame(maxWidth: .infinity).padding(.vertical, 16).background(appColor).clipShape(Capsule())
                 }
                 .padding(.horizontal, 40).padding(.bottom, 30)
             }

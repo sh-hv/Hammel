@@ -313,7 +313,7 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
             if let md = asset.commonMetadata.first(where: { $0.commonKey == .commonKeyArtwork }), let d = md.dataValue {
                 img = UIImage(data: d)
             }
-            if img == nil, let t = item.thumb, t.hasPrefix("http"), let u = URL(string: t), let d = try? Data(contentsOf: u) {
+            if img == nil, let t = item.thumb, t.hasPrefix("http"), let d = MediaTagger.fetch(t) {
                 img = UIImage(data: d)
             }
             if img == nil, item.isVideo {
@@ -338,7 +338,7 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
         let c = AVPictureInPictureController(playerLayer: layer)
         c?.delegate = self
-        if #available(iOS 14.2, *) { c?.canStartPictureInPictureAutomaticallyFromInline = true }
+        if #available(iOS 14.2, *) { c?.canStartPictureInPictureAutomaticallyFromInline = false   // only from the button }
         pipController = c
     }
 

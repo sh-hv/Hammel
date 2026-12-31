@@ -57,6 +57,7 @@ struct DownloadsView: View {
                 }
             }
             .listStyle(InsetGroupedListStyle())
+            .dockSpace()
             .navigationTitle("downloads_tab".localized())
             .overlay(alignment: .bottom) {
                 if let t = toast {
@@ -66,7 +67,7 @@ struct DownloadsView: View {
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(Color.black.opacity(0.8))
                         .clipShape(Capsule())
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 150)
                 }
             }
         }

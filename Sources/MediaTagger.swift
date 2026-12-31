@@ -86,8 +86,25 @@ enum MediaTagger {
 
     // MARK: Cover picture
 
+    /// YouTube's small or "?sqp=" thumbnails are cut versions; these are the full 16:9 originals, best first.
+    static func originals(_ urlString: String) -> [String] {
+        guard let u = URL(string: urlString), u.host?.hasSuffix("ytimg.com") == true else { return [urlString] }
+        let parts = u.pathComponents
+        guard parts.count > 3, parts[1] == "vi" || parts[1] == "vi_webp" else { return [urlString] }
+        let base = "https://i.ytimg.com/vi/\(parts[2])/"
+        return ["maxresdefault.jpg", "hq720.jpg", "mqdefault.jpg"].map { base + $0 } + [urlString]
+    }
+
     static func fetch(_ urlString: String?) -> Data? {
-        guard let s = urlString, let u = URL(string: s) else { return nil }
+        guard let s = urlString else { return nil }
+        for candidate in originals(s) {
+            if let data = fetchOne(candidate) { return data }
+        }
+        return nil
+    }
+
+    private static func fetchOne(_ s: String) -> Data? {
+        guard let u = URL(string: s) else { return nil }
         var req = URLRequest(url: u)
         req.timeoutInterval = 12
         req.setValue(HTTPDefaults.userAgent, forHTTPHeaderField: "User-Agent")

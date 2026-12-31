@@ -1,4 +1,6 @@
 import SwiftUI
+import MediaPlayer
+import AVFoundation
 import Combine
 import UIKit
 
@@ -267,13 +269,7 @@ struct FullPlayerView: View {
             }
 
             Spacer(minLength: 4)
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.fill")
-                SystemVolumeSlider().frame(height: 30)
-                Image(systemName: "speaker.wave.3.fill")
-            }
-            .font(.caption)
-            .foregroundColor(.secondary)
+            PlayerVolumeBar()
             Spacer(minLength: 4)
 
             toolbar
@@ -342,6 +338,78 @@ struct FullPlayerView: View {
             .background(Circle().fill(active ? Color.primary : Color.clear))
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Volume
+
+/// Reads the phone's volume and changes it through the system's (invisible) volume view.
+final class SystemVolume: ObservableObject {
+    @Published var value = AVAudioSession.sharedInstance().outputVolume
+    let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 100, height: 30))
+    private var observation: NSKeyValueObservation?
+
+    init() {
+        observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            DispatchQueue.main.async { self?.value = session.outputVolume }
+        }
+    }
+
+    func set(_ volume: Float) {
+        value = volume
+        guard let slider = view.subviews.compactMap({ $0 as? UISlider }).first else { return }
+        slider.value = volume
+        slider.sendActions(for: .valueChanged)
+    }
+}
+
+/// Keeps the system volume view on screen (but unseen), which it needs in order to work.
+private struct HiddenVolumeView: UIViewRepresentable {
+    let view: MPVolumeView
+    func makeUIView(context: Context) -> MPVolumeView {
+        view.alpha = 0.011
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+}
+
+/// Thick Apple-style volume bar without a knob; the two speaker icons sit level with it.
+struct PlayerVolumeBar: View {
+    @StateObject private var volume = SystemVolume()
+    @State private var startValue: Float? = nil
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "speaker.fill")
+                .frame(width: 22, height: 30, alignment: .trailing)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Color.primary.opacity(0.18)
+                    Color.primary.opacity(startValue == nil ? 0.7 : 1)
+                        .frame(width: g.size.width * CGFloat(volume.value))
+                }
+                .frame(height: startValue == nil ? 8 : 14)
+                .clipShape(Capsule())
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let start = startValue ?? volume.value
+                        startValue = start
+                        let change = Float(v.translation.width / max(g.size.width, 1))
+                        volume.set(min(1, max(0, start + change)))
+                    }
+                    .onEnded { _ in startValue = nil })
+                .animation(.easeOut(duration: 0.15), value: startValue == nil)
+            }
+            .frame(height: 30)
+            Image(systemName: "speaker.wave.3.fill")
+                .frame(width: 22, height: 30, alignment: .leading)
+        }
+        .font(.system(size: 13))
+        .foregroundColor(.secondary)
+        .background(HiddenVolumeView(view: volume.view).frame(width: 1, height: 1).clipped())
     }
 }
 

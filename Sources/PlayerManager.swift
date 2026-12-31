@@ -17,6 +17,12 @@ struct PlayerItem: Identifiable, Equatable {
 
 enum RepeatMode { case off, all, one }
 
+/// Playback time. Kept apart from the manager because it changes twice a second.
+final class PlayerClock: ObservableObject {
+    @Published var current: Double = 0
+    @Published var duration: Double = 0
+}
+
 /// The app's own player: queue, lock-screen controls, background playback (audio and video),
 /// Picture in Picture, speed, sleep timer. Needs the "audio" background mode (already in Info.plist).
 final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControllerDelegate {
@@ -25,8 +31,15 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
     @Published private(set) var queue: [PlayerItem] = []
     @Published private(set) var index = 0
     @Published private(set) var isPlaying = false
-    @Published private(set) var current: Double = 0
-    @Published private(set) var duration: Double = 0
+    let clock = PlayerClock()
+    private(set) var current: Double {
+        get { clock.current }
+        set { clock.current = newValue }
+    }
+    private(set) var duration: Double {
+        get { clock.duration }
+        set { clock.duration = newValue }
+    }
     @Published private(set) var artwork: UIImage? = nil
     @Published private(set) var videoAspect: CGFloat = 16.0 / 9.0
     @Published private(set) var sleepEndsAt: Date? = nil

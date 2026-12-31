@@ -47,6 +47,17 @@ struct PlayerSurface: UIViewRepresentable {
     }
 }
 
+/// A second picture of the same player for the mini player (Picture in Picture stays with the big one).
+struct MiniVideoSurface: UIViewRepresentable {
+    func makeUIView(context: Context) -> PlayerLayerUIView {
+        let v = PlayerLayerUIView()
+        v.isUserInteractionEnabled = false      // taps go to the mini player
+        v.player = PlayerManager.shared.player
+        return v
+    }
+    func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {}
+}
+
 struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
@@ -111,12 +122,31 @@ struct PlayerArtwork: View {
 struct MiniPlayerBar: View {
     @ObservedObject private var pm = PlayerManager.shared
 
+    /// Same proportions as the big picture, so it shrinks into place without being cut.
+    private func thumbSize(_ item: PlayerItem) -> CGSize {
+        var aspect: CGFloat = 1
+        if item.isVideo { aspect = pm.videoAspect }
+        else if let s = pm.artwork?.size, s.height > 0 { aspect = s.width / s.height }
+        aspect = max(aspect, 0.1)
+        let width = min(84, 42 * aspect)
+        return CGSize(width: width, height: width / aspect)
+    }
+
+    @ViewBuilder
+    private func thumbnail(_ item: PlayerItem) -> some View {
+        if item.isVideo {
+            MiniVideoSurface()      // the video keeps playing inside the mini player
+        } else {
+            PlayerArtwork(image: pm.artwork, isVideo: false)
+        }
+    }
+
     var body: some View {
         if let item = pm.currentItem {
             HStack(spacing: 10) {
-                PlayerArtwork(image: pm.artwork, isVideo: item.isVideo)
-                    .frame(width: 40, height: 40)
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                thumbnail(item)
+                    .frame(width: thumbSize(item).width, height: thumbSize(item).height)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .background(GeometryReader { g in
                         Color.clear
                             .onAppear { PlayerPresenter.shared.miniArtFrame = g.frame(in: .global) }

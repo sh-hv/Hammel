@@ -15,7 +15,17 @@ final class PlayerPresenter: ObservableObject {
     private var observer: AnyCancellable?
     private var miniDragging = false
 
+    /// Where the mini player's picture is on screen; the big picture shrinks into it.
+    var miniArtFrame: CGRect = .zero
+
     private var height: CGFloat { window?.bounds.height ?? UIScreen.main.bounds.height }
+
+    var target: CGRect {
+        miniArtFrame.width > 0 ? miniArtFrame : CGRect(x: 30, y: height - 140, width: 40, height: 40)
+    }
+    /// Offset at which the player is fully collapsed.
+    var collapsed: CGFloat { max(1, target.minY - 8) }
+    var progress: CGFloat { min(1, max(0, offset / collapsed)) }
 
     func install() {
         guard observer == nil else { return }
@@ -50,19 +60,19 @@ final class PlayerPresenter: ObservableObject {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         prepareWindow()
         if window?.isHidden == true {
-            offset = height
+            offset = collapsed
             window?.isHidden = false
         }
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) { self.offset = 0 }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { self.offset = 0 }
         }
     }
 
     private func close() {
         guard window != nil else { return }
         window?.rootViewController?.dismiss(animated: false)     // queue sheet, if open
-        withAnimation(.easeOut(duration: 0.28)) { offset = height }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.92)) { offset = collapsed }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             if !PlayerManager.shared.showFull && !self.miniDragging { self.window?.isHidden = true }
         }
     }
@@ -73,10 +83,10 @@ final class PlayerPresenter: ObservableObject {
         if !miniDragging {
             miniDragging = true
             prepareWindow()
-            offset = height
+            offset = collapsed
             window?.isHidden = false
         }
-        offset = max(0, height + dy)
+        offset = max(0, collapsed + dy * 1.3)
     }
 
     func miniDragEnded(dy: CGFloat, predictedDy: CGFloat) {
@@ -123,9 +133,6 @@ struct FullPlayerView: View {
                               height: safe.size.height + insets.top + insets.bottom)
             content(size: size, insets: insets)
                 .frame(width: size.width, height: size.height)
-                .background(Color(.systemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: min(40, presenter.offset), style: .continuous))
-                .offset(y: presenter.offset)
                 .ignoresSafeArea()
         }
         .accentColor(.primary)
@@ -154,46 +161,84 @@ struct FullPlayerView: View {
             ? CGPoint(x: size.width - side - controlsW / 2, y: top + usableH / 2)
             : CGPoint(x: size.width / 2, y: size.height - bottom - controlsH / 2)
 
+        // Picture: its own aspect ratio when open, interpolated towards the mini player while collapsing.
+        let p = presenter.progress
+        let full = fitted(width: artW, height: artH)
+        let mini = presenter.target
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
+        let picture = CGSize(width: mix(full.width, mini.width), height: mix(full.height, mini.height))
+        let pictureCenter = CGPoint(x: mix(artCenter.x, mini.midX), y: mix(artCenter.y, mini.midY))
+
         return ZStack {
-            Color.clear.contentShape(Rectangle())
+            // The sheet: background, grabber and controls
+            ZStack {
+                background(size: size)
+                    .gesture(dismissDrag)
 
-            Capsule()
-                .fill(Color.secondary.opacity(0.45))
-                .frame(width: 40, height: 5)
-                .frame(width: 120, height: 30)
+                Capsule()
+                    .fill(Color.secondary.opacity(0.45))
+                    .frame(width: 40, height: 5)
+                    .position(x: size.width / 2, y: insets.top + 14)
+                    .allowsHitTesting(false)
+
+                controls(compact: controlsH < 300)
+                    .frame(width: controlsW, height: controlsH)
+                    .position(controlsCenter)
+                    .opacity(Double(max(0, 1 - p * 2)))
+            }
+            .frame(width: size.width, height: size.height)
+            .clipShape(RoundedRectangle(cornerRadius: min(40, presenter.offset), style: .continuous))
+            .offset(y: presenter.offset)
+            .opacity(Double(min(1, (1 - p) * 2.5)))
+
+            artwork(corner: mix(16, 9))
+                .frame(width: picture.width, height: picture.height)
+                .scaleEffect(pm.isPlaying || pm.currentItem?.isVideo == true ? 1 : 1 - 0.12 * (1 - p))
+                .animation(.spring(response: 0.4, dampingFraction: 0.75), value: pm.isPlaying)
                 .contentShape(Rectangle())
                 .gesture(dismissDrag)
-                .position(x: size.width / 2, y: insets.top + 14)
-
-            artwork(width: artW, height: artH)
-                .frame(width: artW, height: artH)
-                .contentShape(Rectangle())
-                .gesture(dismissDrag)
-                .position(artCenter)
-
-            controls(compact: controlsH < 300)
-                .frame(width: controlsW, height: controlsH)
-                .position(controlsCenter)
+                .position(pictureCenter)
         }
         .environment(\.layoutDirection, .leftToRight)
     }
 
+    private func background(size: CGSize) -> some View {
+        ZStack {
+            Color(.systemBackground)
+            if let img = pm.artwork {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .blur(radius: 70)
+                    .opacity(0.3)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .contentShape(Rectangle())
+    }
+
+    /// The largest size with the picture's own proportions that fits the area (nothing is cut).
+    private func fitted(width: CGFloat, height: CGFloat) -> CGSize {
+        var aspect: CGFloat = 1
+        if pm.currentItem?.isVideo == true { aspect = pm.videoAspect }
+        else if let s = pm.artwork?.size, s.height > 0 { aspect = s.width / s.height }
+        aspect = max(aspect, 0.1)
+        let w = min(width, height * aspect)
+        return CGSize(width: w, height: w / aspect)
+    }
+
     @ViewBuilder
-    private func artwork(width: CGFloat, height: CGFloat) -> some View {
+    private func artwork(corner: CGFloat) -> some View {
         if let item = pm.currentItem {
             if item.isVideo {
-                let w = min(width, height * pm.videoAspect)
                 PlayerSurface()
-                    .frame(width: w, height: w / max(pm.videoAspect, 0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             } else {
-                let edge = min(width, height)
                 PlayerArtwork(image: pm.artwork, isVideo: false)
-                    .frame(width: edge, height: edge)
-                    .clipShape(RoundedRectangle(cornerRadius: max(12, edge * 0.05), style: .continuous))
-                    .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
-                    .scaleEffect(pm.isPlaying ? 1 : 0.86)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.75), value: pm.isPlaying)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+                    .shadow(color: .black.opacity(0.22), radius: 20, y: 10)
             }
         }
     }
@@ -206,9 +251,11 @@ struct FullPlayerView: View {
                     .foregroundColor(.secondary).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(dismissDrag)
 
             Spacer(minLength: 4)
-            PlayerScrubber()
+            PlayerScrubber(clock: pm.clock)
             Spacer(minLength: 4)
 
             HStack(spacing: 0) {
@@ -302,11 +349,12 @@ struct FullPlayerView: View {
 
 /// Apple-style progress bar: grows while touched and seeks when released.
 struct PlayerScrubber: View {
-    @ObservedObject private var pm = PlayerManager.shared
+    @ObservedObject var clock: PlayerClock
+    private let pm = PlayerManager.shared
     @State private var dragValue: Double? = nil
 
-    private var value: Double { dragValue ?? pm.current }
-    private var fraction: CGFloat { pm.duration > 0 ? CGFloat(min(1, max(0, value / pm.duration))) : 0 }
+    private var value: Double { dragValue ?? clock.current }
+    private var fraction: CGFloat { clock.duration > 0 ? CGFloat(min(1, max(0, value / clock.duration))) : 0 }
 
     var body: some View {
         VStack(spacing: 2) {
@@ -321,8 +369,8 @@ struct PlayerScrubber: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
-                        guard pm.duration > 0, g.size.width > 0 else { return }
-                        dragValue = Double(min(1, max(0, v.location.x / g.size.width))) * pm.duration
+                        guard clock.duration > 0, g.size.width > 0 else { return }
+                        dragValue = Double(min(1, max(0, v.location.x / g.size.width))) * clock.duration
                     }
                     .onEnded { _ in
                         if let d = dragValue { pm.seek(to: d) }
@@ -335,7 +383,7 @@ struct PlayerScrubber: View {
             HStack {
                 Text(time(value))
                 Spacer()
-                Text("-" + time(max(0, pm.duration - value)))
+                Text("-" + time(max(0, clock.duration - value)))
             }
             .font(.caption.monospacedDigit())
             .foregroundColor(.secondary)

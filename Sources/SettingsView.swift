@@ -17,105 +17,137 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationView {
-            List {
-                Section(header: Text("language_section".localized())) {
-                    Picker("", selection: $localizer.currentLanguage) {
-                        Text("arabic".localized()).tag("ar")
-                        Text("english".localized()).tag("en")
+            ScrollView {
+                VStack(spacing: 22) {
+                    card("language_section") {
+                        CapsulePicker(selection: $localizer.currentLanguage,
+                                      options: [("ar", "arabic"), ("en", "english")])
                     }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
 
-                Section(header: Text("theme_section".localized())) {
-                    Picker("", selection: $theme) {
-                        Text("light_theme".localized()).tag("light")
-                        Text("dark_theme".localized()).tag("dark")
-                        Text("system_theme".localized()).tag("system")
+                    card("theme_section") {
+                        CapsulePicker(selection: $theme,
+                                      options: [("light", "light_theme"), ("dark", "dark_theme"), ("system", "system_theme")])
                     }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
 
-                Section(header: Text("downloads_section".localized()), footer: Text("files_hint".localized())) {
-                    Toggle("save_photos_toggle".localized(), isOn: $savePhotos)
-                        .toggleStyle(MonoToggleStyle())
-                }
+                    card("downloads_section", footer: "files_hint") {
+                        Toggle("save_photos_toggle".localized(), isOn: $savePhotos)
+                            .toggleStyle(MonoToggleStyle())
+                    }
 
-                Section(header: Text("youtube_engine_section".localized()), footer: Text("engine_hint".localized())) {
-                    HStack {
-                        Text("engine_source".localized())
-                        Spacer()
-                        Text((engine.info.imported ? "engine_imported" : "engine_builtin").localized()).foregroundColor(.secondary)
-                    }
-                    HStack {
-                        Text("engine_file".localized())
-                        Spacer()
-                        Text(engine.info.fileName).foregroundColor(.secondary).lineLimit(1)
-                    }
-                    HStack {
-                        Text("engine_version".localized())
-                        Spacer()
-                        Text("v\(engine.info.version) • \(engineSizeText)").foregroundColor(.secondary)
-                    }
-                    Button("engine_import".localized()) {
-                        FilePicker.shared.present { url in
-                            guard let url = url else { return }
-                            handleImport(.success([url]))
+                    card("youtube_engine_section", footer: "engine_hint") {
+                        row("engine_source", (engine.info.imported ? "engine_imported" : "engine_builtin").localized())
+                        Divider()
+                        row("engine_file", engine.info.fileName)
+                        Divider()
+                        row("engine_version", "v\(engine.info.version) • \(engineSizeText)")
+                        Button {
+                            FilePicker.shared.present { url in
+                                guard let url = url else { return }
+                                handleImport(.success([url]))
+                            }
+                        } label: {
+                            Text("engine_import".localized())
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(Color(.systemBackground))
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .background(Capsule().fill(Color.primary))
+                        }
+                        .buttonStyle(PlayerPressStyle())
+                        if !importStatus.isEmpty {
+                            Text(importStatus)
+                                .font(.footnote)
+                                .foregroundColor(importOK ? .green : .red)
+                        }
+                        if engine.info.imported {
+                            Button {
+                                engine.resetToBuiltIn()
+                                show("alert_title", "engine_reset_done".localized())
+                            } label: {
+                                Text("engine_reset".localized())
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.red)
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .background(Capsule().fill(Color.red.opacity(0.1)))
+                            }
+                            .buttonStyle(PlayerPressStyle())
                         }
                     }
-                    .foregroundColor(appColor)
-                    if !importStatus.isEmpty {
-                        Text(importStatus)
-                            .font(.footnote)
-                            .foregroundColor(importOK ? .green : .red)
-                    }
-                    if engine.info.imported {
-                        Button("engine_reset".localized(), role: .destructive) {
-                            engine.resetToBuiltIn()
-                            show("alert_title", "engine_reset_done".localized())
-                        }
-                    }
-                }
 
-                Section(header: Text("about_section".localized())) {
-                    HStack {
-                        Text("developer".localized())
-                        Spacer()
-                        Link("NEGAN", destination: URL(string: "https://t.me/v505k")!)
-                            .foregroundColor(appColor)
+                    card("about_section") {
+                        linkRow("developer", "NEGAN", "https://t.me/v505k")
+                        Divider()
+                        linkRow("support", "X", "https://t.me/sh_hv")
+                        Divider()
+                        linkRow("channel", "ARAB IPA", "https://t.me/ipaarab")
+                        Divider()
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("warning_title".localized())
+                                .font(.subheadline.bold())
+                                .foregroundColor(.red)
+                            Text("warning_message".localized())
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    HStack {
-                        Text("support".localized())
-                        Spacer()
-                        Link("X", destination: URL(string: "https://t.me/sh_hv")!)
-                            .foregroundColor(appColor)
-                    }
-                    HStack {
-                        Text("channel".localized())
-                        Spacer()
-                        Link("ARAB IPA", destination: URL(string: "https://t.me/ipaarab")!)
-                            .foregroundColor(appColor)
-                    }
-                    VStack(alignment: .leading) {
-                        Text("warning_title".localized())
-                            .font(.subheadline)
-                            .bold()
-                            .foregroundColor(.red)
-                        Text("warning_message".localized())
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.vertical, 4)
                 }
+                .padding(.horizontal)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("settings_tab".localized())
-            .listStyle(InsetGroupedListStyle())
             .dockSpace()
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+            .navigationTitle("settings_tab".localized())
             .alert(isPresented: $showAlert) {
                 Alert(title: Text(alertTitle.localized()), message: Text(alertMessage),
                       dismissButton: .default(Text("ok_button".localized())))
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    private func card<Content: View>(_ title: String, footer: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.localized())
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .padding(.horizontal, 6)
+            VStack(spacing: 14) { content() }
+                .padding(16)
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground)))
+            if let footer = footer {
+                Text(footer.localized())
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 6)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title.localized())
+            Spacer()
+            Text(value).foregroundColor(.secondary).lineLimit(1)
+        }
+    }
+
+    private func linkRow(_ title: String, _ name: String, _ url: String) -> some View {
+        HStack {
+            Text(title.localized())
+            Spacer()
+            Link(destination: URL(string: url)!) {
+                Text(name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+            }
+        }
     }
 
     private func show(_ titleKey: String, _ message: String) {
@@ -149,6 +181,42 @@ struct SettingsView: View {
     }
 }
 
+
+/// Segmented control in the style of the dock: the highlight slides between the options.
+struct CapsulePicker: View {
+    @Binding var selection: String
+    let options: [(value: String, title: String)]
+    @Namespace private var highlight
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.value) { option in
+                let selected = selection == option.value
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { selection = option.value }
+                } label: {
+                    Text(option.title.localized())
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(selected ? Color(.systemBackground) : .primary)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(
+                            ZStack {
+                                if selected {
+                                    Capsule().fill(Color.primary)
+                                        .matchedGeometryEffect(id: "choice", in: highlight)
+                                }
+                            }
+                        )
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.primary.opacity(0.07)))
+    }
+}
 
 /// Presents the system file picker straight from UIKit (more reliable than SwiftUI's fileImporter/sheet when the
 /// screen also has alerts or sheets). Accepts ANY file and works on a copy inside the app.

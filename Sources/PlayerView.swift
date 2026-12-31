@@ -64,6 +64,8 @@ struct SystemVolumeSlider: UIViewRepresentable {
         let v = MPVolumeView(frame: .zero)
         v.showsRouteButton = false
         v.tintColor = .label
+        let clear = UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28)).image { _ in }
+        v.setVolumeThumbImage(clear, for: .normal)
         return v
     }
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
@@ -104,65 +106,49 @@ struct PlayerArtwork: View {
     }
 }
 
-// MARK: - Mini player (above the tab bar)
+// MARK: - Mini player (floating capsule above the dock)
 
 struct MiniPlayerBar: View {
     @ObservedObject private var pm = PlayerManager.shared
-    @Environment(\.appColor) private var appColor
-
-    private var fraction: CGFloat {
-        pm.duration > 0 ? CGFloat(min(1, max(0, pm.current / pm.duration))) : 0
-    }
 
     var body: some View {
         if let item = pm.currentItem {
-            VStack(spacing: 0) {
-                GeometryReader { g in
-                    ZStack(alignment: .leading) {
-                        Color.gray.opacity(0.25)
-                        appColor.frame(width: g.size.width * fraction)
-                    }
+            HStack(spacing: 10) {
+                PlayerArtwork(image: pm.artwork, isVideo: item.isVideo)
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { PlayerPresenter.shared.miniArtFrame = g.frame(in: .global) }
+                            .onChange(of: g.frame(in: .global)) { PlayerPresenter.shared.miniArtFrame = $0 }
+                    })
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(item.subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
                 }
-                .frame(height: 2)
-
-                HStack(spacing: 12) {
-                    PlayerArtwork(image: pm.artwork, isVideo: item.isVideo)
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(item.subtitle).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 6)
-                    Button { playerTap(); pm.toggle() } label: {
-                        Image(systemName: pm.isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(PlayerPressStyle())
-                    Button { playerTap(); pm.next() } label: {
-                        Image(systemName: "forward.fill").font(.title3).frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(PlayerPressStyle())
+                Spacer(minLength: 4)
+                Button { pm.toggle() } label: {
+                    Image(systemName: pm.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 42, height: 42)
                 }
-                .foregroundColor(.primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                .buttonStyle(PlayerPressStyle())
+                Button { pm.next() } label: {
+                    Image(systemName: "forward.fill").font(.body).frame(width: 42, height: 42)
+                }
+                .buttonStyle(PlayerPressStyle())
             }
-            .background(.ultraThinMaterial)
-            .contentShape(Rectangle())
+            .foregroundColor(.primary)
+            .padding(.leading, 14)
+            .padding(.trailing, 8)
+            .frame(height: 56)
+            .dockGlass()
+            .contentShape(Capsule())
             .onTapGesture { pm.showFull = true }
             .gesture(
-                DragGesture(minimumDistance: 10)
+                DragGesture(minimumDistance: 10, coordinateSpace: .global)
                     .onChanged { v in PlayerPresenter.shared.miniDragChanged(dy: v.translation.height) }
                     .onEnded { v in PlayerPresenter.shared.miniDragEnded(dy: v.translation.height, predictedDy: v.predictedEndTranslation.height) }
             )
         }
-    }
-}
-
-extension View {
-    /// Puts the mini player above the tab bar whenever something is loaded.
-    func miniPlayerInset() -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerBar() }
     }
 }
 

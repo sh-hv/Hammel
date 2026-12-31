@@ -126,13 +126,13 @@ private struct DownloadThumb: View {
         ZStack {
             Color(.systemGray5)
             if let t = record.thumb, let u = URL(string: t) {
-                SafeAsyncImage(url: u, placeholder: Image(systemName: "photo")).aspectRatio(contentMode: .fill)
+                SafeAsyncImage(url: u, placeholder: Image(systemName: "photo")).aspectRatio(contentMode: .fit)
             } else {
                 Image(systemName: record.kind == "audio" ? "music.note" : (record.kind == "image" ? "photo" : "film"))
                     .foregroundColor(.secondary)
             }
         }
-        .frame(width: 54, height: 54)
+        .frame(width: 72, height: 54)
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }

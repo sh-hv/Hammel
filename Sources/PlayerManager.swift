@@ -338,7 +338,9 @@ final class PlayerManager: NSObject, ObservableObject, AVPictureInPictureControl
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
         let c = AVPictureInPictureController(playerLayer: layer)
         c?.delegate = self
-        if #available(iOS 14.2, *) { c?.canStartPictureInPictureAutomaticallyFromInline = false   // only from the button }
+        if #available(iOS 14.2, *) {
+            c?.canStartPictureInPictureAutomaticallyFromInline = false   // only from the button
+        }
         pipController = c
     }
 

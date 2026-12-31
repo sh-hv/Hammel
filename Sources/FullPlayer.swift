@@ -389,7 +389,7 @@ struct PlayerVolumeBar: View {
                     Color.primary.opacity(startValue == nil ? 0.7 : 1)
                         .frame(width: g.size.width * CGFloat(volume.value))
                 }
-                .frame(height: startValue == nil ? 8 : 14)
+                .frame(height: startValue == nil ? 6 : 12)
                 .clipShape(Capsule())
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())

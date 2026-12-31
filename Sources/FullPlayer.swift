@@ -191,7 +191,7 @@ struct FullPlayerView: View {
             .offset(y: presenter.offset)
             .opacity(Double(min(1, (1 - p) * 2.5)))
 
-            artwork(corner: mix(16, 9))
+            artwork(corner: mix(16, 6))
                 .frame(width: picture.width, height: picture.height)
                 .scaleEffect(pm.isPlaying || pm.currentItem?.isVideo == true ? 1 : 1 - 0.12 * (1 - p))
                 .animation(.spring(response: 0.4, dampingFraction: 0.75), value: pm.isPlaying)

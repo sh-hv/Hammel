@@ -109,6 +109,7 @@ struct SettingsView: View {
             }
             .navigationTitle("settings_tab".localized())
             .listStyle(InsetGroupedListStyle())
+            .dockSpace()
             .alert(isPresented: $showAlert) {
                 Alert(title: Text(alertTitle.localized()), message: Text(alertMessage),
                       dismissButton: .default(Text("ok_button".localized())))

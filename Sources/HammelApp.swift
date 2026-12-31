@@ -83,27 +83,32 @@ struct ContentView: View {
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
     @ObservedObject private var downloads = DownloadManager.shared
-    @ObservedObject private var player = PlayerManager.shared
     /// The selected tab lives here, so changing the language (which rebuilds the tab titles) never jumps to another tab.
     @State private var tab = 0
 
+    private func page<V: View>(_ index: Int, @ViewBuilder content: () -> V) -> some View {
+        content()
+            .opacity(tab == index ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: tab)
+            .allowsHitTesting(tab == index)
+            .accessibilityHidden(tab != index)
+    }
+
     var body: some View {
-        TabView(selection: $tab) {
-            SearchView()
-                .miniPlayerInset()
-                .tabItem { Label("search_tab".localized(), systemImage: "magnifyingglass") }
-                .tag(0)
-            DownloadsView()
-                .miniPlayerInset()
-                .tabItem { Label("downloads_tab".localized(), systemImage: "arrow.down.circle") }
-                .badge(downloads.activeCount)
-                .tag(1)
-            SettingsView()
-                .miniPlayerInset()
-                .tabItem { Label("settings_tab".localized(), systemImage: "slider.horizontal.3") }
-                .tag(2)
+        ZStack(alignment: .bottom) {
+            // All three screens stay alive so each keeps its scroll position and typed text.
+            ZStack {
+                page(0) { SearchView() }
+                page(1) { DownloadsView() }
+                page(2) { SettingsView() }
+            }
+            Dock(tab: $tab, badge: downloads.activeCount)
+                .ignoresSafeArea(.keyboard)
         }
         .accentColor(appColor)
+        .onChange(of: tab) { t in
+            if t == 1 { downloads.pruneMissingFiles() }
+        }
         .onAppear { PlayerPresenter.shared.install() }     // the full player is a UIKit screen laid over the whole window
         .onReceive(IncomingLink.shared.$pending) { link in
             if link != nil { tab = 0 }   // a shared / copied link always lands in the search tab

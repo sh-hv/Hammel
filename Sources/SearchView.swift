@@ -167,7 +167,7 @@ struct ExtractorResultView: View {
     }
 }
 
-// MARK: - Extractor list result (Snapchat stories, TikTok photo posts)
+// MARK: - Extractor list result (Snapchat stories, TikTok photo posts, X posts)
 
 struct ExtractorItemsView: View {
     let result: YTResult
@@ -266,11 +266,10 @@ struct SearchView: View {
         case snapchat, instagram, twitter, facebook, tiktok, pinterest, youtube
 
         /// Every platform runs through the on-device extractor (extractors.js).
-        /// Instagram and X keep the remote API only as a fallback when the extractor fails.
+        /// Only Instagram keeps the remote API as a fallback when the extractor fails.
         var apiFallback: String? {
             switch self {
             case .instagram: return "meta"
-            case .twitter: return "twitter"
             default: return nil
             }
         }
@@ -530,6 +529,8 @@ struct SearchView: View {
         if l.contains("pinterest") || l.contains("pin.it") { return "pinterest" }
         if l.contains("snapchat") { return "snapchat" }
         if l.contains("facebook.com") || l.contains("fb.watch") || l.contains("fb.com") { return "facebook" }
+        let host = URL(string: link)?.host?.lowercased() ?? ""
+        if ["x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "t.co"].contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return "twitter" }
         return selectedPlatform.rawValue
     }
 
@@ -551,7 +552,7 @@ struct SearchView: View {
                 exPlatform = detectPlatform(link)
                 exResult = r
             case .failure(let e):
-                // Instagram / X: the remote API is only a fallback
+                // Instagram: the remote API is only a fallback
                 if let name = selectedPlatform.apiFallback {
                     api.fetchMedia(from: typed, platform: name)
                     return

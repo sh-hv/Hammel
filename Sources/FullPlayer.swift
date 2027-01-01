@@ -17,6 +17,29 @@ final class PlayerPresenter: ObservableObject {
     private var observer: AnyCancellable?
     private var miniDragging = false
 
+    // Finger speed (points per second, positive = downwards), so the release animation carries on at the same pace.
+    private var speed: CGFloat = 0
+    private var lastSample: (offset: CGFloat, time: TimeInterval)?
+
+    private func drag(to newOffset: CGFloat) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastSample, now > last.time {
+            speed = (newOffset - last.offset) / CGFloat(now - last.time)
+        }
+        lastSample = (newOffset, now)
+        offset = newOffset
+    }
+
+    /// A soft spring without bounce that starts with the finger's speed.
+    private func settle(to end: CGFloat) {
+        let recent = lastSample.map { ProcessInfo.processInfo.systemUptime - $0.time < 0.1 } ?? false   // a finger that stopped has no speed
+        let distance = end - offset
+        let start = recent && abs(distance) > 1 ? Double(min(12, max(0, speed / distance))) : 0
+        speed = 0
+        lastSample = nil
+        withAnimation(.interpolatingSpring(mass: 1, stiffness: 250, damping: 31, initialVelocity: start)) { offset = end }
+    }
+
     /// Where the mini player's picture is on screen; the big picture shrinks into it.
     var miniArtFrame: CGRect = .zero
 
@@ -66,15 +89,15 @@ final class PlayerPresenter: ObservableObject {
             window?.isHidden = false
         }
         DispatchQueue.main.async {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { self.offset = 0 }
+            self.settle(to: 0)
         }
     }
 
     private func close() {
         guard window != nil else { return }
         window?.rootViewController?.dismiss(animated: false)     // queue sheet, if open
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.92)) { offset = collapsed }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        settle(to: collapsed)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             if !PlayerManager.shared.showFull && !self.miniDragging { self.window?.isHidden = true }
         }
     }
@@ -88,7 +111,7 @@ final class PlayerPresenter: ObservableObject {
             offset = collapsed
             window?.isHidden = false
         }
-        offset = max(0, collapsed + dy * 1.3)
+        drag(to: max(0, collapsed + dy * 1.3))
     }
 
     func miniDragEnded(dy: CGFloat, predictedDy: CGFloat) {
@@ -103,13 +126,13 @@ final class PlayerPresenter: ObservableObject {
     }
 
     // Swipe down on the full player
-    func fullDragChanged(dy: CGFloat) { offset = max(0, dy) }
+    func fullDragChanged(dy: CGFloat) { drag(to: max(0, dy)) }
 
     func fullDragEnded(dy: CGFloat, predictedDy: CGFloat) {
         if dy > 130 || predictedDy > 300 {
             PlayerManager.shared.showFull = false
         } else {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { offset = 0 }
+            settle(to: 0)
         }
     }
 }
@@ -191,7 +214,7 @@ struct FullPlayerView: View {
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: min(40, presenter.offset), style: .continuous))
             .offset(y: presenter.offset)
-            .opacity(Double(min(1, (1 - p) * 2.5)))
+            .opacity(Double(1 - p * p))          // fades gradually over the whole way down
 
             artwork(corner: mix(16, 6))
                 .frame(width: picture.width, height: picture.height)

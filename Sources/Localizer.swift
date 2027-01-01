@@ -130,7 +130,6 @@ final class Localizer: ObservableObject {
         "already_latest": ["ar": "أنت على آخر إصدار", "en": "You're on the latest version"],
         "update_installed": ["ar": "تم تثبيت التحديث بنجاح", "en": "Update installed successfully"],
         "update_failed": ["ar": "تعذّر التحديث", "en": "Update failed"],
-        "engine_hint": ["ar": "الملف كود JavaScript يعمل داخل التطبيق، استورد ملفات تثق بها فقط.", "en": "The file is JavaScript that runs inside the app. Import only files you trust."],
         "downloads_section": ["ar": "التحميلات", "en": "Downloads"],
         "save_photos_toggle": ["ar": "حفظ نسخة في تطبيق الصور", "en": "Also save a copy to Photos"],
         "files_hint": ["ar": "الملفات تظهر في: الملفات ← على iPhone ← Hammel ← Downloads", "en": "Files appear in: Files > On My iPhone > Hammel > Downloads"],

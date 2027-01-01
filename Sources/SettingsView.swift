@@ -34,7 +34,7 @@ struct SettingsView: View {
                             .toggleStyle(MonoToggleStyle())
                     }
 
-                    card("youtube_engine_section", footer: "engine_hint") {
+                    card("youtube_engine_section") {
                         row("engine_source", (engine.info.imported ? "engine_imported" : "engine_builtin").localized())
                         Divider()
                         row("engine_file", engine.info.fileName)

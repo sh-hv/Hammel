@@ -15,7 +15,7 @@ final class Updater {
 
     /// Where the manifest + files are hosted. Must end with the folder that holds
     /// manifest.json, extractors.js and extractors.js.sig.
-    private let baseURL = URL(string: "https://hammel.pages.dev/")!
+    private let baseURL = URL(string: "https://hammel.pages.dev/latest/")!
 
     /// Raw 32-byte Ed25519 public key, base64-encoded. This is the PUBLIC half only —
     /// it can never be used to create a valid signature, only to check one.
@@ -52,9 +52,20 @@ final class Updater {
         let manifestURL = baseURL.appendingPathComponent("manifest.json")
         session.dataTask(with: manifestURL) { [weak self] data, response, error in
             guard let self = self else { return }
-            guard error == nil, let data = data,
-                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else {
-                completion(.skipped(reason: "could not read manifest")); return
+            if let error = error {
+                completion(.skipped(reason: "network error: \(error.localizedDescription)")); return
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            guard let data = data else {
+                completion(.skipped(reason: "empty response (status \(status))")); return
+            }
+            guard status == 200 else {
+                let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+                completion(.skipped(reason: "HTTP \(status): \(body)")); return
+            }
+            guard let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else {
+                let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+                completion(.skipped(reason: "bad JSON: \(body)")); return
             }
 
             // 1) Only bother if this is actually newer than what's already loaded.
@@ -108,11 +119,13 @@ final class Updater {
                 // report failure if the script doesn't work, without touching the old one.
                 DispatchQueue.main.async {
                     do {
-                        let tmpURL = FileManager.default.temporaryDirectory
-                            .appendingPathComponent("extractors_incoming_\(UUID().uuidString).js")
+                        let tmpDir = FileManager.default.temporaryDirectory
+                            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+                        let tmpURL = tmpDir.appendingPathComponent("extractors.js")
                         try fileData.write(to: tmpURL, options: .atomic)
                         ExtractorEngine.shared.importFile(at: tmpURL) { result in
-                            try? FileManager.default.removeItem(at: tmpURL)
+                            try? FileManager.default.removeItem(at: tmpDir)
                             switch result {
                             case .success(let newVersion):
                                 completion(.updated(newVersion: newVersion))

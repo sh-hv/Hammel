@@ -15,7 +15,7 @@ final class Updater {
 
     /// Where the manifest + files are hosted. Must end with the folder that holds
     /// manifest.json, extractors.js and extractors.js.sig.
-    private let baseURL = URL(string: "https://hammel.pages.dev/latest/")!
+    private let baseURL = URL(string: "https://hammel.pages.dev/")!
 
     /// Raw 32-byte Ed25519 public key, base64-encoded. This is the PUBLIC half only —
     /// it can never be used to create a valid signature, only to check one.

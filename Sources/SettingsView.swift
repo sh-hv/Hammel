@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @AppStorage("appTheme") private var theme = "system"
@@ -7,8 +6,9 @@ struct SettingsView: View {
     @Environment(\.appColor) var appColor
     @EnvironmentObject var localizer: Localizer
     @ObservedObject private var engine = ExtractorEngine.shared
-    @State private var importStatus = ""
-    @State private var importOK = false
+    @State private var updateStatus = ""
+    @State private var updateOK = false
+    @State private var checkingUpdate = false
     @State private var showAlert = false
     @State private var alertTitle = ""
     @State private var alertMessage = ""
@@ -41,35 +41,39 @@ struct SettingsView: View {
                         Divider()
                         row("engine_version", "v\(engine.info.version) • \(engineSizeText)")
                         Button {
-                            FilePicker.shared.present { url in
-                                guard let url = url else { return }
-                                handleImport(.success([url]))
+                            checkingUpdate = true
+                            updateStatus = ""
+                            Updater.shared.checkForUpdate { outcome in
+                                checkingUpdate = false
+                                switch outcome {
+                                case .upToDate:
+                                    updateOK = true
+                                    updateStatus = "already_latest".localized()
+                                case .updated(let v):
+                                    updateOK = true
+                                    updateStatus = "update_installed".localized() + " • v\(v)"
+                                    show("alert_title", updateStatus)
+                                case .skipped(let reason):
+                                    updateOK = false
+                                    updateStatus = "update_failed".localized() + ": \(reason)"
+                                }
                             }
                         } label: {
-                            Text("engine_import".localized())
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundColor(Color(.systemBackground))
-                                .frame(maxWidth: .infinity, minHeight: 46)
-                                .background(Capsule().fill(Color.primary))
+                            HStack(spacing: 8) {
+                                if checkingUpdate { ProgressView().tint(Color(.systemBackground)) }
+                                Text("check_update".localized())
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(Color(.systemBackground))
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(Capsule().fill(Color.primary))
                         }
                         .buttonStyle(PlayerPressStyle())
-                        if !importStatus.isEmpty {
-                            Text(importStatus)
+                        .disabled(checkingUpdate)
+                        if !updateStatus.isEmpty {
+                            Text(updateStatus)
                                 .font(.footnote)
-                                .foregroundColor(importOK ? .green : .red)
-                        }
-                        if engine.info.imported {
-                            Button {
-                                engine.resetToBuiltIn()
-                                show("alert_title", "engine_reset_done".localized())
-                            } label: {
-                                Text("engine_reset".localized())
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundColor(.red)
-                                    .frame(maxWidth: .infinity, minHeight: 46)
-                                    .background(Capsule().fill(Color.red.opacity(0.1)))
-                            }
-                            .buttonStyle(PlayerPressStyle())
+                                .foregroundColor(updateOK ? .green : .red)
                         }
                     }
 
@@ -156,29 +160,6 @@ struct SettingsView: View {
         showAlert = true
     }
 
-    private func handleImport(_ result: Result<[URL], Error>) {
-        func bad(_ detail: String) {
-            importOK = false
-            importStatus = "engine_import_bad".localized() + ": " + detail
-            show("engine_import_bad", detail)
-        }
-        switch result {
-        case .failure(let e):
-            bad(e.localizedDescription)
-        case .success(let urls):
-            guard let u = urls.first else { return }
-            engine.importFile(at: u) { r in
-                switch r {
-                case .success(let v):
-                    importOK = true
-                    importStatus = "engine_import_ok".localized() + " • \(u.lastPathComponent) • v\(v)"
-                    show("alert_title", importStatus)
-                case .failure(let e):
-                    if case .message(let m) = e { bad(m) } else { bad("engine_failed".localized()) }
-                }
-            }
-        }
-    }
 }
 
 
@@ -218,34 +199,3 @@ struct CapsulePicker: View {
     }
 }
 
-/// Presents the system file picker straight from UIKit (more reliable than SwiftUI's fileImporter/sheet when the
-/// screen also has alerts or sheets). Accepts ANY file and works on a copy inside the app.
-final class FilePicker: NSObject, UIDocumentPickerDelegate {
-    static let shared = FilePicker()
-    private var onPick: ((URL?) -> Void)?
-
-    func present(onPick: @escaping (URL?) -> Void) {
-        guard let top = FilePicker.topViewController() else { onPick(nil); return }
-        self.onPick = onPick
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-        picker.allowsMultipleSelection = false
-        picker.delegate = self
-        top.present(picker, animated: true)
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        let cb = onPick
-        onPick = nil
-        cb?(urls.first)
-    }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick = nil }
-
-    private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        var top = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController ?? scene?.windows.first?.rootViewController
-        while let presented = top?.presentedViewController { top = presented }
-        return top
-    }
-}
